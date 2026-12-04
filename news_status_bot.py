@@ -1,0 +1,289 @@
+#!/usr/bin/env python3
+"""Fetch feeds.txt, rank fresh news, and post at most one WhatsApp Status per run."""
+from __future__ import annotations
+
+import argparse
+import concurrent.futures
+import datetime as dt
+import email.utils
+import html
+import json
+import os
+import re
+import sys
+import time
+import xml.etree.ElementTree as ET
+from dataclasses import dataclass
+from urllib.parse import parse_qsl, urlencode, urlparse, urlunparse
+
+import feedparser
+import requests
+
+WAHA_URL = os.getenv("WAHA_URL", "https://waha-quyx.onrender.com").rstrip("/")
+WAHA_SESSION = os.getenv("WAHA_SESSION", "default")
+FEEDS_URL = os.getenv("FEEDS_URL", "https://raw.githubusercontent.com/oaksoye09/waha/core/feeds.txt")
+RSSHUB_URL = os.getenv("RSSHUB_URL", "https://rsshub.app").rstrip("/")
+USER_AGENT = "WahaNewsStatusBot/1.0"
+VIRAL_WORDS = ("viral", "trend", "gündem oldu", "gündem yarattı", "izlenme rekoru", "rekor kırdı", "çok konuşuldu", "sosyal medyada", "paylaşım rekoru")
+FUNNY_WORDS = ("komik", "güldüren", "kahkaha", "gülümseten", "mizah", "şaka", "eğlenceli", "ilginç görüntü")
+VIDEO_WORDS = ("video", "videolu", "görüntü", "izle", "kamera", "son dakika görüntü")
+TRACKING_KEYS = {"fbclid", "gclid", "ref", "ref_src", "s", "si", "source", "utm_campaign", "utm_medium", "utm_source", "utm_term"}
+
+@dataclass
+class Story:
+    title: str
+    link: str
+    source: str
+    published: dt.datetime | None
+    summary: str
+    video_url: str | None
+    score: int
+
+
+def log(message: str) -> None:
+    print(f"[news-status] {message}", flush=True)
+
+
+def canonical_url(value: str) -> str:
+    p = urlparse(value.strip())
+    query = [(k, v) for k, v in parse_qsl(p.query, keep_blank_values=True) if k.lower() not in TRACKING_KEYS]
+    return urlunparse((p.scheme.lower(), p.netloc.lower(), p.path.rstrip("/"), "", urlencode(query), ""))
+
+
+def get_feed_urls() -> list[str]:
+    response = requests.get(FEEDS_URL, headers={"User-Agent": USER_AGENT}, timeout=25)
+    response.raise_for_status()
+    urls = [line.strip() for line in response.text.splitlines() if line.strip().startswith(("https://", "http://")) and not line.lstrip().startswith("#")]
+    return list(dict.fromkeys(urls))
+
+
+def resolve_source(url: str) -> tuple[str, str]:
+    p = urlparse(url)
+    if p.hostname and p.hostname.lower() in {"x.com", "www.x.com", "twitter.com", "www.twitter.com"}:
+        handle = p.path.strip("/").split("/")[0]
+        if handle and handle.lower() not in {"home", "explore", "search", "i"}:
+            return f"{RSSHUB_URL}/twitter/user/{handle}", handle
+    return url, (p.hostname or "feed").removeprefix("www.")
+
+
+def parse_published(entry: dict) -> dt.datetime | None:
+    for key in ("published_parsed", "updated_parsed", "created_parsed"):
+        value = entry.get(key)
+        if value:
+            try:
+                return dt.datetime(*value[:6], tzinfo=dt.timezone.utc)
+            except (TypeError, ValueError, OverflowError):
+                pass
+    for key in ("published", "updated", "created"):
+        value = entry.get(key)
+        if value:
+            try:
+                parsed = email.utils.parsedate_to_datetime(value)
+                if parsed.tzinfo is None:
+                    parsed = parsed.replace(tzinfo=dt.timezone.utc)
+                return parsed.astimezone(dt.timezone.utc)
+            except (TypeError, ValueError, OverflowError):
+                pass
+    return None
+
+
+def find_video(entry: dict) -> str | None:
+    links = []
+    for item in (entry.get("enclosures", []) or []) + (entry.get("media_content", []) or []) + (entry.get("links", []) or []):
+        links.append((item.get("href") or item.get("url"), item.get("type", "")))
+    for link, mime in links:
+        if link and (str(mime).lower().startswith("video/") or urlparse(link).path.lower().endswith((".mp4", ".m4v"))):
+            return link
+    return None
+
+
+def make_story(entry: dict, source: str) -> Story | None:
+    title = html.unescape(re.sub(r"<[^>]*>", " ", str(entry.get("title", "")))).strip()
+    link = str(entry.get("link", "")).strip()
+    if not title or not link:
+        return None
+    summary = html.unescape(re.sub(r"<[^>]*>", " ", str(entry.get("summary", entry.get("description", "")))))
+    text = f"{title} {summary}".casefold()
+    video = find_video(entry)
+    score = 0
+    if video:
+        score += 120
+    elif any(w in text for w in VIDEO_WORDS):
+        score += 30
+    if any(w in text for w in FUNNY_WORDS):
+        score += 80
+    if any(w in text for w in VIRAL_WORDS):
+        score += 65
+    if urlparse(link).hostname and urlparse(link).hostname.endswith("x.com"):
+        score += 10
+    published = parse_published(entry)
+    if published:
+        age_h = max(0, (dt.datetime.now(dt.timezone.utc) - published).total_seconds() / 3600)
+        if age_h > float(os.getenv("MAX_STORY_AGE_HOURS", "36")):
+            return None
+        score += max(0, 36 - int(age_h))
+    else:
+        score += 5
+    return Story(title[:240], link, source, published, summary[:800], video, score)
+
+
+def fetch_feed(feed_url: str) -> list[Story]:
+    resolved, source = resolve_source(feed_url)
+    try:
+        response = requests.get(resolved, headers={"User-Agent": USER_AGENT, "Accept": "application/rss+xml, application/atom+xml, application/xml, text/xml, */*"}, timeout=18)
+        response.raise_for_status()
+        parsed = feedparser.parse(response.content)
+        if parsed.bozo and not parsed.entries:
+            log(f"feed parse failed: {source}")
+            return []
+        results = []
+        for entry in parsed.entries[:20]:
+            story = make_story(entry, source)
+            if story:
+                results.append(story)
+        return results
+    except Exception as exc:
+        log(f"feed unavailable: {source} ({type(exc).__name__})")
+        return []
+
+
+def headers() -> dict[str, str]:
+    key = os.getenv("WAHA_API_KEY", "")
+    if not key:
+        raise RuntimeError("WAHA_API_KEY is not configured")
+    return {"X-Api-Key": key, "Accept": "application/json", "Content-Type": "application/json"}
+
+
+def ensure_session(session: str, h: dict[str, str]) -> None:
+    response = requests.get(f"{WAHA_URL}/api/sessions/{session}", headers=h, timeout=20)
+    response.raise_for_status()
+    data = response.json()
+    if data.get("status") != "WORKING":
+        raise RuntimeError(f"WAHA session state is {data.get('status')}; expected WORKING")
+    if (data.get("engine") or {}).get("engine") != "GOWS":
+        raise RuntimeError("Configured WAHA session is not using GOWS")
+
+
+def previously_posted(session: str, h: dict[str, str]) -> set[str]:
+    response = requests.get(f"{WAHA_URL}/api/{session}/chats/status%40broadcast/messages?limit=100&downloadMedia=false", headers=h, timeout=30)
+    response.raise_for_status()
+    data = response.json()
+    messages = data if isinstance(data, list) else data.get("messages", [])
+    seen = set()
+    for item in messages:
+        if item.get("fromMe"):
+            body = item.get("body", "") or ""
+            for link in re.findall(r"https?://[^\s<>]+", body):
+                seen.add(canonical_url(link.rstrip(".,)")))
+    return seen
+
+
+def excluded_recipients(session: str, h: dict[str, str]) -> list[str] | None:
+    blocked = {re.sub(r"\D", "", x) for x in os.getenv("WAHA_STATUS_BLOCKLIST", "").split(",") if re.sub(r"\D", "", x)}
+    if not blocked:
+        return None
+    contacts = []
+    for offset in range(0, 10000, 100):
+        r = requests.get(f"{WAHA_URL}/api/contacts/all?session={session}&limit=100&offset={offset}", headers=h, timeout=30)
+        r.raise_for_status()
+        page = r.json()
+        contacts.extend(page)
+        if len(page) < 100:
+            break
+    lids = {}
+    for offset in range(0, 10000, 100):
+        r = requests.get(f"{WAHA_URL}/api/{session}/lids?limit=100&offset={offset}", headers=h, timeout=30)
+        r.raise_for_status()
+        page = r.json()
+        for row in page:
+            if row.get("lid") and row.get("pn"):
+                lids[row["lid"]] = row["pn"]
+        if len(page) < 100:
+            break
+    recipients = []
+    for contact in contacts:
+        jid = contact.get("id", "")
+        phone_jid = jid if jid.endswith("@c.us") else lids.get(jid, "")
+        number = re.sub(r"\D", "", phone_jid.split("@", 1)[0])
+        if number and number not in blocked:
+            recipients.append(jid)
+    me = requests.get(f"{WAHA_URL}/api/sessions/{session}/me", headers=h, timeout=20)
+    me.raise_for_status()
+    own = (me.json() or {}).get("id")
+    if own and own not in recipients:
+        recipients.insert(0, own)
+    return recipients
+
+
+def post_story(story: Story, session: str, h: dict[str, str], recipients: list[str] | None) -> None:
+    caption = f"{story.title}\n{story.link}"
+    if story.video_url:
+        body = {"file": {"mimetype": "video/mp4", "url": story.video_url}, "caption": caption, "convert": True}
+        if recipients is not None:
+            body["contacts"] = recipients
+        result = requests.post(f"{WAHA_URL}/api/{session}/status/video", headers=h, json=body, timeout=120)
+        if result.ok:
+            log(f"posted video status; score={story.score}; source={story.source}")
+            return
+        log(f"video status failed HTTP {result.status_code}; falling back to text")
+    body = {"text": caption, "backgroundColor": "#202124", "font": 1}
+    if recipients is not None:
+        body["contacts"] = recipients
+    result = requests.post(f"{WAHA_URL}/api/{session}/status/text", headers=h, json=body, timeout=60)
+    result.raise_for_status()
+    log(f"posted text status; score={story.score}; source={story.source}")
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument("--feeds-file", default=os.getenv("FEEDS_FILE", "feeds.txt"))
+    args = parser.parse_args()
+    session = os.getenv("WAHA_SESSION", "default")
+    h = headers()
+    if not args.dry_run:
+        if os.getenv("WAHA_STATUS_ENABLED", "false").lower() != "true":
+            log("publishing disabled; enable only after settings are reviewed")
+            return 0
+        ensure_session(session, h)
+    feed_urls = get_feed_urls() if not args.feeds_file else None
+    if args.feeds_file and os.path.exists(args.feeds_file):
+        with open(args.feeds_file, encoding="utf-8") as file:
+            feed_urls = [line.strip() for line in file if line.strip().startswith(("http://", "https://")) and not line.lstrip().startswith("#")]
+    elif args.feeds_file and not os.path.exists(args.feeds_file):
+        feed_urls = get_feed_urls()
+    feed_urls = list(dict.fromkeys(feed_urls or []))
+    log(f"loaded {len(feed_urls)} feed URLs")
+    stories = []
+    with concurrent.futures.ThreadPoolExecutor(max_workers=12) as executor:
+        for batch in executor.map(fetch_feed, feed_urls):
+            stories.extend(batch)
+    unique = {canonical_url(story.link): story for story in stories}
+    stories = list(unique.values())
+    log(f"parsed {len(stories)} fresh stories")
+    if args.dry_run:
+        for story in sorted(stories, key=lambda item: item.score, reverse=True)[:15]:
+            print(json.dumps({"score": story.score, "video": bool(story.video_url), "source": story.source, "title": story.title, "url": story.link}, ensure_ascii=False))
+        return 0
+    if not stories:
+        log("no eligible news")
+        return 0
+    posted = previously_posted(session, h)
+    choices = [story for story in stories if canonical_url(story.link) not in posted]
+    if not choices:
+        log("all candidate links already appear in recent Status history")
+        return 0
+    choices.sort(key=lambda item: (item.score, item.published or dt.datetime.min.replace(tzinfo=dt.timezone.utc)), reverse=True)
+    recipients = excluded_recipients(session, h)
+    if recipients is not None and len(recipients) == 0:
+        log("no recipients remain after blocklist")
+        return 0
+    post_story(choices[0], session, h, recipients)
+    return 0
+
+if __name__ == "__main__":
+    try:
+        raise SystemExit(main())
+    except Exception as exc:
+        log(f"run failed: {type(exc).__name__}: {exc}")
+        raise SystemExit(1)

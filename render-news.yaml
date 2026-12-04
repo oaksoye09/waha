@@ -1,0 +1,23 @@
+services:
+  - type: cron
+    name: waha-news-status
+    runtime: python
+    repo: https://github.com/oaksoye09/waha
+    branch: core
+    region: frankfurt
+    buildCommand: pip install -r requirements-news.txt
+    schedule: "0 * * * *"
+    startCommand: python news_status_bot.py
+    envVars:
+      - key: WAHA_URL
+        value: https://waha-quyx.onrender.com
+      - key: WAHA_SESSION
+        value: default
+      - key: WAHA_STATUS_ENABLED
+        value: "false"
+      - key: FEEDS_URL
+        value: https://raw.githubusercontent.com/oaksoye09/waha/core/feeds.txt
+      - key: WAHA_API_KEY
+        sync: false
+      - key: WAHA_STATUS_BLOCKLIST
+        sync: false

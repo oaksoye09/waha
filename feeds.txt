@@ -46,7 +46,6 @@ https://www.cumhuriyet.com.tr/rss/son_dakika.xml
 https://www.ntv.com.tr/son-dakika.rss
 https://www.takvim.com.tr/rss/son24saat.xml
 https://www.tgrthaber.com/rss/manset
-https://sondakika.haber7.com/rss
 https://www.aa.com.tr/tr/rss/default?cat=guncel
 https://www.haberturk.com/rss
 https://www.hurriyet.com.tr/rss/anasayfa
@@ -55,19 +54,15 @@ https://www.yenisafak.com/rss
 https://www.aksam.com.tr/rss/rss.asp
 https://www.star.com.tr/rss/rss.asp
 https://www.ensonhaber.com/rss/ensonhaber.xml
-https://rss.haberler.com/
 https://www.diken.com.tr/feed/
 https://medyascope.tv/feed/
 https://www.birgun.net/rss/home
-https://www.evrensel.net/rss
 https://www.internethaber.com/rss
 https://www.karar.com/service/rss.php
 https://kisadalga.net/service/rss.php
-https://www.veryansintv.com/feed
 https://www.ulusal.com.tr/rss
 https://www.tele1.com.tr/rss
 https://www.benguturk.com/rss
-https://www.iha.com.tr/rss
 https://bha.net.tr/rss
 https://www.dirilispostasi.com/rss
 https://www.turkiyegazetesi.com.tr/feed
@@ -77,7 +72,6 @@ https://feeds.bbci.co.uk/turkce/rss.xml
 https://rss.dw.com/xml/rss-tur-all
 https://tr.euronews.com/rss
 https://www.indyturk.com/rss.xml
-https://www.voaturkce.com/api/
 https://tr.irna.ir/rss
 https://www.cgtnturk.com/rss
 https://www.trthaber.com/gundem_articles.rss
@@ -104,7 +98,6 @@ https://www.technopat.net/feed/
 https://arkeofili.com/feed/
 https://www.ntvspor.net/rss/anasayfa
 https://www.fotomac.com.tr/rss/anasayfa.xml
-https://www.sporx.com/rss.xml
 https://bianet.org/biamag.rss
 https://teyit.org/feed?lang=tr
 https://journo.com.tr/feed
@@ -113,12 +106,9 @@ https://www.diyanethaber.com.tr/rss
 https://www.iscihaber.net/rss/news
 https://ilketv.com.tr/feed/
 https://turkinform.com.tr/rss
-https://www.timeturk.com/rss/
 https://www.turkgun.com/rss/news
-https://www.ulusgazetesi.com/rss.xml
 https://www.ayandon.com.tr/rss.xml
 https://beyazgazete.com/rss/guncel.xml
 https://www.krttv.com.tr/rss
-https://www.gazetevatan.com/rss
 https://www.posta.com.tr/rss
 https://www.kamudanhaber.net/rss

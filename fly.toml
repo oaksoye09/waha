@@ -1,14 +1,17 @@
-# WAHA on Fly.io using the official prebuilt image (no build).
-# The app, volume (waha_sessions, fra) and secrets already exist; to redeploy: fly deploy
-# Secrets (same values as Render): WAHA_API_KEY, WAHA_DASHBOARD_PASSWORD, WHATSAPP_SWAGGER_PASSWORD
-# WhatsApp is linked here as a standby; Status posting goes through the Oracle server.
-# .github/workflows/update-waha.yml updates this machine daily.
+# WAHA on Fly.io plus the news status bot, in one image (Dockerfile.fly) on the one machine.
+# The app, volume (waha_sessions, fra) and secrets already exist.
+# Secrets (same values as Render): WAHA_API_KEY, WAHA_DASHBOARD_PASSWORD, WHATSAPP_SWAGGER_PASSWORD,
+# and WAHA_STATUS_BLOCKLIST (set from the GitHub secrets by the workflow; the bot never posts without it).
+# .github/workflows/update-waha.yml rebuilds and deploys it when the bot changes and when WAHA has a new image.
 
 app = "waha-bvu8zw"
 primary_region = "fra"
 
+# Swap on the machine's own disk (free) so WAHA and the bot fit in 512 MB
+swap_size_mb = 512
+
 [build]
-  image = "devlikeapro/waha:latest"
+  dockerfile = "Dockerfile.fly"
 
 [env]
   WHATSAPP_DEFAULT_ENGINE = "GOWS"
@@ -33,6 +36,12 @@ primary_region = "fra"
   # (deploy/status_revoke_sync.py); WHATSAPP_HOOK_HMAC_KEY is a secret equal to WAHA_API_KEY
   WHATSAPP_HOOK_URL = "https://hook.92-6-28-88.sslip.io/hook"
   WHATSAPP_HOOK_EVENTS = "message.revoked"
+  # News status bot (deploy/fly-start.sh); posts through this machine's WAHA
+  WAHA_STATUS_ENABLED = "true"
+  NEWS_POLL_SECONDS = "60"
+  POSTED_URLS_FILE = "/tmp/news-state/posted-urls.json"
+  # X refuses most cloud servers; X pages are fetched through the Oracle server
+  X_PROXY_URL = "https://x.92-6-28-88.sslip.io"
 
 # WhatsApp session data survives restarts and deploys
 [mounts]

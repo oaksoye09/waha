@@ -1,0 +1,19 @@
+# WAHA plus the news status bot in one image, for the single Fly.io machine (no extra cost).
+# Built and deployed by .github/workflows/update-waha.yml; the base is the official WAHA image.
+ARG WAHA_IMAGE=devlikeapro/waha:latest
+FROM ${WAHA_IMAGE}
+
+# The WAHA image already has ffmpeg (Status videos) and DejaVu fonts (news cards); it lacks Python
+COPY requirements-news.txt /opt/newsbot/requirements-news.txt
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends python3 python3-venv \
+    && rm -rf /var/lib/apt/lists/* \
+    && python3 -m venv /opt/newsbot/venv \
+    && /opt/newsbot/venv/bin/pip install --no-cache-dir -r /opt/newsbot/requirements-news.txt
+
+COPY news_status_bot.py /opt/newsbot/news_status_bot.py
+COPY deploy/fly-start.sh /fly-start.sh
+RUN chmod 755 /fly-start.sh
+
+# tini (the image's ENTRYPOINT) runs this script, which starts the bot and then WAHA
+CMD ["/fly-start.sh"]

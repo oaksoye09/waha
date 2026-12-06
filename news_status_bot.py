@@ -1002,26 +1002,31 @@ def main_once(args: argparse.Namespace) -> int:
     novel.sort(key=lambda item: (story_priority(item), item.score, item.published), reverse=True)
     # Breaking news goes out right away; everything else waits for the regular interval (2h15m)
     breaking = [story for story in novel if is_breaking(story)]
-    if breaking:
-        candidates = breaking
-        log(f"{len(breaking)} breaking stories; posting without waiting for the interval")
-    else:
-        if too_soon(last_posted, "MIN_POST_INTERVAL_MINUTES"):
-            return 0
-        candidates = [story for story in novel if not normal_story_too_young(story)]
-        if not candidates:
+    normal_due = not too_soon(last_posted, "MIN_POST_INTERVAL_MINUTES")
+    normal = [story for story in novel if not is_breaking(story) and not normal_story_too_young(story)] if normal_due else []
+    if not breaking and not normal:
+        if normal_due:
             log("only young normal RSS stories remain; waiting until they are older")
-            return 0
+        return 0
     recipients = excluded_recipients(session, h)
     if recipients is not None and len(recipients) == 0:
         log("no recipients remain after blocklist")
         return 0
-    # A story may lack usable media; try the next best few instead of skipping the whole run
-    for chosen in candidates[:5]:
-        if post_story(chosen, session, h, recipients):
-            save_posted_url(state_path, chosen.link)
-            save_story_record(state_path, chosen)
-            break
+    # Breaking news goes out right away. If none of it has usable media, the
+    # regular stories still get their turn once the interval (2h15m) is over.
+    # A story may lack usable media, so the next best few are tried as well.
+    batches = []
+    if breaking:
+        log(f"{len(breaking)} breaking stories; posting without waiting for the interval")
+        batches.append(breaking[:5])
+    if normal:
+        batches.append(normal[:5])
+    for batch in batches:
+        for chosen in batch:
+            if post_story(chosen, session, h, recipients):
+                save_posted_url(state_path, chosen.link)
+                save_story_record(state_path, chosen)
+                return 0
     return 0
 
 if __name__ == "__main__":

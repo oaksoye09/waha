@@ -46,6 +46,10 @@ jobs:
       cancel-in-progress: false
     env:
       FLY_APP: waha-bvu8zw
+      # The machine with the linked WhatsApp session (volume waha_sessions); it is never replaced
+      FLY_MACHINE: 1851312c006d28
+      # Created by mistake by the first "flyctl deploy" (empty volume, no session); removed once
+      STRAY_MACHINE: 8744164f693e48
       IMAGE_REPO: devlikeapro/waha
       IMAGE_TAG: latest
       FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
@@ -55,6 +59,51 @@ jobs:
 
       - name: Set up flyctl
         uses: superfly/flyctl-actions/setup-flyctl@master
+
+      - name: Keep only the original WhatsApp machine
+        shell: bash
+        run: |
+          set -euo pipefail
+          machines=$(flyctl machines list -a "${FLY_APP}" --json)
+          echo "${machines}" | jq -r '.[] | "\(.id) \(.state) volume=\(.config.mounts[0].volume // "-") group=\(.config.metadata.fly_process_group // "-")"'
+          keep_volume=$(echo "${machines}" | jq -r --arg id "${FLY_MACHINE}" '.[] | select(.id == $id) | .config.mounts[0].volume // empty')
+          if [ -z "${keep_volume}" ]; then
+            echo "::error::The original machine ${FLY_MACHINE} or its session volume was not found; changing nothing"; exit 1
+          fi
+          if echo "${machines}" | jq -e --arg id "${STRAY_MACHINE}" 'any(.[]; .id == $id)' > /dev/null; then
+            stray_volume=$(echo "${machines}" | jq -r --arg id "${STRAY_MACHINE}" '.[] | select(.id == $id) | .config.mounts[0].volume // empty')
+            if [ -n "${stray_volume}" ] && [ "${stray_volume}" = "${keep_volume}" ]; then
+              echo "::error::The stray machine uses the session volume; not deleting it"; exit 1
+            fi
+            echo "Removing the machine created by mistake: ${STRAY_MACHINE} (volume ${stray_volume:-none})"
+            flyctl machine destroy "${STRAY_MACHINE}" -a "${FLY_APP}" --force
+            if [ -n "${stray_volume}" ]; then
+              sleep 10
+              flyctl volumes destroy "${stray_volume}" -a "${FLY_APP}" --yes
+            fi
+          fi
+          # Tag the original machine as the app's machine, so "flyctl deploy" updates it in
+          # place instead of creating another one (metadata only; the machine keeps running)
+          token="${FLY_API_TOKEN#FlyV1 }"
+          for key_value in fly_platform_version=v2 fly_process_group=app; do
+            key="${key_value%%=*}"; value="${key_value#*=}"
+            done_ok=""
+            for auth in "Authorization: FlyV1 ${token}" "Authorization: Bearer ${token}"; do
+              if curl -fsS -m 30 -o /dev/null -X POST -H "${auth}" -H 'Content-Type: application/json' \
+                   -d "{\"value\":\"${value}\"}" \
+                   "https://api.machines.dev/v1/apps/${FLY_APP}/machines/${FLY_MACHINE}/metadata/${key}"; then
+                done_ok=yes; break
+              fi
+            done
+            [ -n "${done_ok}" ] || { echo "::error::Could not set ${key} on ${FLY_MACHINE}"; exit 1; }
+          done
+          # Deploy only when the original machine is the app's one and only machine
+          machines=$(flyctl machines list -a "${FLY_APP}" --json)
+          echo "${machines}" | jq -r '.[] | "now: \(.id) \(.state) group=\(.config.metadata.fly_process_group // "-")"'
+          if ! echo "${machines}" | jq -e --arg id "${FLY_MACHINE}" 'length == 1 and .[0].id == $id and .[0].config.metadata.fly_process_group == "app"' > /dev/null; then
+            echo "::error::The app does not have exactly the original machine; not deploying"; exit 1
+          fi
+          flyctl volumes list -a "${FLY_APP}"
 
       - name: Decide whether the machine needs a new image
         id: plan
@@ -68,7 +117,7 @@ jobs:
           fi
           # The tag names the WAHA base and the bot commit, so either change makes a new image
           tag="waha-${base#sha256:}"; tag="${tag:0:17}-$(git rev-parse --short=7 HEAD)"
-          current=$(flyctl machines list -a "${FLY_APP}" --json | jq -r '.[0].config.image')
+          current=$(flyctl machines list -a "${FLY_APP}" --json | jq -r --arg id "${FLY_MACHINE}" '.[] | select(.id == $id) | .config.image')
           echo "WAHA base       = ${base}"
           echo "Wanted image    = registry.fly.io/${FLY_APP}:${tag}"
           echo "Running image   = ${current}"
@@ -116,6 +165,11 @@ jobs:
           image="registry.fly.io/${FLY_APP}:${{ steps.plan.outputs.tag }}"
           previous="${{ steps.plan.outputs.current }}"
           if flyctl deploy -a "${FLY_APP}" --config fly.toml --image "${image}" --wait-timeout 6m; then
+            machines=$(flyctl machines list -a "${FLY_APP}" --json)
+            echo "${machines}" | jq -r '.[] | "after deploy: \(.id) \(.state) \(.config.image)"'
+            if ! echo "${machines}" | jq -e --arg id "${FLY_MACHINE}" 'length == 1 and .[0].id == $id' > /dev/null; then
+              echo "::error::The deploy left another machine besides ${FLY_MACHINE}; check the app"; exit 1
+            fi
             echo "Fly now runs ${image}"
           else
             echo "::error::New image failed its health check; rolling back to ${previous}"

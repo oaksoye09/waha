@@ -24,7 +24,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
-      WAHA_URL: ${{ vars.WAHA_URL || 'https://waha-bvu8zw.fly.dev' }}
+      WAHA_URL: ${{ vars.WAHA_URL || 'https://waha-quyx.onrender.com' }}
       WAHA_SESSION: ${{ vars.WAHA_SESSION || 'default' }}
       # Publishing stays off until the repository variable is set to "true"
       WAHA_STATUS_ENABLED: ${{ vars.WAHA_STATUS_ENABLED || 'false' }}
@@ -50,6 +50,17 @@ jobs:
 
       - name: Install dependencies
         run: pip install -r requirements-news.txt
+
+      - name: Wake WAHA and wait for WhatsApp
+        # Render's free plan sleeps when idle; the first request wakes it
+        run: |
+          for i in $(seq 1 30); do
+            status=$(curl -s -m 30 -H "X-Api-Key: ${WAHA_API_KEY}" "${WAHA_URL}/api/sessions/${WAHA_SESSION}" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("status",""))' 2>/dev/null || true)
+            echo "session: ${status:-waking}"
+            [ "${status}" = "WORKING" ] && exit 0
+            sleep 10
+          done
+          echo "::warning::WhatsApp session did not reach WORKING in time"
 
       - name: Run bot
         run: |

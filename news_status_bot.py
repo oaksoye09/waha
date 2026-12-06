@@ -791,19 +791,17 @@ def previously_posted(session: str, h: dict[str, str]) -> tuple[set[str], set[st
             body = item.get("body", "") or ""
             for link in re.findall(r"https?://[^\s<>]+", body):
                 seen.add(canonical_url(link.rstrip(".,)")))
+            # Own Status headlines on every page, including those posted by the other
+            # bot (GitHub/Oracle or PC Docker) on the same WhatsApp account, so the same
+            # news from another site is not posted again.
+            headline = re.split(r"\r?\n|\\n", body.removeprefix("🔴").strip(), maxsplit=1)[0].strip()
+            if len(re.sub(r"\W", "", headline)) >= 20:
+                fingerprint = story_fingerprint(Story(headline, "https://status.local/item", "status-history", None, "", None, 0))
+                if fingerprint:
+                    headlines.add(fingerprint)
         # WAHA may return only a bounded recent window even when a larger offset is requested.
         if oldest_timestamp is not None and oldest_timestamp < cutoff:
             break
-    # Include every own Status headline (including RSS/image and video variants).
-    for item in messages:
-        if not item.get("fromMe"):
-            continue
-        body = item.get("body", "") or ""
-        headline = re.split(r"(?:\\\\n|\\n)(?:Kaynak:\\s*)?", body, maxsplit=1)[0].strip()
-        if len(re.sub(r"[^\\w]", "", headline, flags=re.UNICODE)) >= 20:
-            fingerprint = story_fingerprint(Story(headline, "https://status.local/item", "status-history", None, "", None, 0))
-            if fingerprint:
-                headlines.add(fingerprint)
     return seen, headlines, last_posted
 
 

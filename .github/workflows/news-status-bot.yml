@@ -24,7 +24,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
-      WAHA_URL: ${{ vars.WAHA_URL || 'https://waha-quyx.onrender.com' }}
+      # Posting always goes through Render; the Fly WAHA has no WhatsApp linked
+      WAHA_URL: https://waha-quyx.onrender.com
       WAHA_SESSION: ${{ vars.WAHA_SESSION || 'default' }}
       # Publishing stays off until the repository variable is set to "true"
       WAHA_STATUS_ENABLED: ${{ vars.WAHA_STATUS_ENABLED || 'false' }}

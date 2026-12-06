@@ -2,7 +2,7 @@ name: News status bot
 
 on:
   schedule:
-    # Wakes every 15 minutes; the bot posts only when 2h15m have passed since its last Status
+    # Wakes every 15 minutes: video/breaking stories post after 30 min, others after 2h15m
     - cron: '8,23,38,53 * * * *'
   workflow_dispatch:
     inputs:
@@ -31,6 +31,7 @@ jobs:
       RSSHUB_URL: ${{ vars.RSSHUB_URL || 'https://rsshub.app' }}
       MAX_STORY_AGE_HOURS: ${{ vars.MAX_STORY_AGE_HOURS || '36' }}
       MIN_POST_INTERVAL_MINUTES: ${{ vars.MIN_POST_INTERVAL_MINUTES || '135' }}
+      PRIORITY_MIN_INTERVAL_MINUTES: ${{ vars.PRIORITY_MIN_INTERVAL_MINUTES || '30' }}
       # A manual run posts right away, without waiting for the interval
       IGNORE_POST_INTERVAL: ${{ github.event_name == 'workflow_dispatch' }}
       FEEDS_FILE: feeds.txt

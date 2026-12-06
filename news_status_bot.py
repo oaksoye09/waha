@@ -183,21 +183,26 @@ def status_history(session: str, h: dict[str, str]) -> tuple[set[str], int | Non
     return seen, last_posted
 
 
+def is_priority(story: Story) -> bool:
+    """Video and breaking ("son dakika") stories may skip the regular interval."""
+    return story.video_url is not None or "son dakika" in story.title.casefold()
+
+
 def story_rank(story: Story) -> tuple:
-    """Video stories first, then by score, then newest."""
+    """Video stories first, then other priority stories, then by score and recency."""
     published = story.published or dt.datetime.min.replace(tzinfo=dt.timezone.utc)
-    return (story.video_url is not None, story.score, published)
+    return (story.video_url is not None, is_priority(story), story.score, published)
 
 
-def too_soon(last_posted: int | None) -> bool:
-    interval = float(os.getenv("MIN_POST_INTERVAL_MINUTES", "0"))
+def too_soon(last_posted: int | None, env_name: str) -> bool:
+    interval = float(os.getenv(env_name, "0"))
     if interval <= 0 or last_posted is None or os.getenv("IGNORE_POST_INTERVAL", "false").lower() == "true":
         return False
     # Runs start every 15 minutes and are often a few minutes late, so allow some slack
     slack = float(os.getenv("POST_INTERVAL_SLACK_MINUTES", "7"))
     elapsed = (time.time() - last_posted) / 60
     if elapsed < interval - slack:
-        log(f"last post was {elapsed:.0f} min ago; waiting for {interval:.0f} min between posts")
+        log(f"last post was {elapsed:.0f} min ago; {env_name}={interval:.0f}")
         return True
     return False
 
@@ -271,7 +276,8 @@ def main() -> int:
             return 0
         ensure_session(session, h)
         posted, last_posted = status_history(session, h)
-        if too_soon(last_posted):
+        # Even priority stories keep a minimum gap so Status does not flood
+        if too_soon(last_posted, "PRIORITY_MIN_INTERVAL_MINUTES"):
             return 0
     feed_urls = get_feed_urls() if not args.feeds_file else None
     if args.feeds_file and os.path.exists(args.feeds_file):
@@ -300,6 +306,9 @@ def main() -> int:
         log("all candidate links already appear in recent Status history")
         return 0
     choices.sort(key=story_rank, reverse=True)
+    if not is_priority(choices[0]) and too_soon(last_posted, "MIN_POST_INTERVAL_MINUTES"):
+        log("no priority story; waiting for the regular interval")
+        return 0
     recipients = excluded_recipients(session, h)
     if recipients is not None and len(recipients) == 0:
         log("no recipients remain after blocklist")

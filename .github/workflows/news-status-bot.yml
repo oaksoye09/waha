@@ -29,8 +29,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
-      # Posting always goes through Render; the Fly WAHA has no WhatsApp linked
-      WAHA_URL: https://waha-quyx.onrender.com
+      # Posting goes through the Oracle WAHA: it never sleeps, unlike Render's free plan
+      WAHA_URL: https://92-6-28-88.sslip.io
       WAHA_SESSION: ${{ vars.WAHA_SESSION || 'default' }}
       # Publishing stays off until the repository variable is set to "true"
       WAHA_STATUS_ENABLED: ${{ vars.WAHA_STATUS_ENABLED || 'false' }}
@@ -66,8 +66,7 @@ jobs:
         # Status videos are trimmed to 90 seconds and re-encoded
         run: command -v ffmpeg >/dev/null || (sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg)
 
-      - name: Wake WAHA and wait for WhatsApp
-        # Render's free plan sleeps when idle; the first request wakes it
+      - name: Wait for WhatsApp
         run: |
           for i in $(seq 1 30); do
             status=$(curl -s -m 30 -H "X-Api-Key: ${WAHA_API_KEY}" "${WAHA_URL}/api/sessions/${WAHA_SESSION}" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("status",""))' 2>/dev/null || true)

@@ -1,0 +1,31 @@
+# fly.toml app configuration file generated for waha-bvu8zw on 2026-12-06T01:47:04Z
+#
+# See https://docs.fly.io/reference/configuration for information about how to use this file.
+#
+
+app = 'waha-bvu8zw'
+primary_region = 'iad'
+
+[build]
+[processes]
+  app = 'node ./dbsetup.js /entrypoint.sh'
+
+[[mounts]]
+  source = 'data'
+  destination = '/data'
+  auto_extend_size_threshold = 80
+  auto_extend_size_increment = '1GB'
+  auto_extend_size_limit = '10GB'
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  auto_stop_machines = 'stop'
+  auto_start_machines = true
+  min_machines_running = 0
+  processes = ['app']
+
+[[vm]]
+  memory = '256mb'
+  cpu_kind = 'shared'
+  cpus = 1

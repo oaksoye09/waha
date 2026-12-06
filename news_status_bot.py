@@ -353,6 +353,14 @@ def fetch_x_profile(profile_url: str, source: str) -> list[Story]:
 
 
 def parse_published(entry: dict) -> dt.datetime | None:
+    published = _parse_published_raw(entry)
+    # Some Turkish feeds label local (UTC+3) times as GMT, so items look up to 3 hours in the future.
+    if published and published > dt.datetime.now(dt.timezone.utc) + dt.timedelta(minutes=10):
+        published -= dt.timedelta(hours=3)
+    return published
+
+
+def _parse_published_raw(entry: dict) -> dt.datetime | None:
     for key in ("published_parsed", "updated_parsed", "created_parsed"):
         value = entry.get(key)
         if value:
@@ -954,7 +962,7 @@ def make_news_card(story: "Story", breaking: bool) -> bytes | None:
     topic_font = _card_font(40)
     draw.text((margin, 260), card_topic(story), font=topic_font, fill=(255, 214, 102), anchor="lm")
     draw.line([(margin, 300), (width - margin, 300)], fill=(255, 255, 255), width=3)
-    title = re.sub(r"\s+", " ", re.sub(r"(?i)^\s*son dak[iı]ka\s*[:!\-–|]*\s*", "", story.title)).strip()
+    title = re.sub(r"\s+", " ", re.sub(r"(?i)^\s*son\s+dak[iıİI]ka(?:\s+haber(?:[iıİI]|ler[iıİI]))?\s*[:!\-–|]*\s*", "", story.title)).strip()
     for size in (76, 68, 60, 54, 48, 42):
         title_font = _card_font(size)
         lines = _wrap(draw, title, title_font, width - 2 * margin)

@@ -88,12 +88,17 @@ jobs:
           for key_value in fly_platform_version=v2 fly_process_group=app; do
             key="${key_value%%=*}"; value="${key_value#*=}"
             done_ok=""
-            for auth in "Authorization: FlyV1 ${token}" "Authorization: Bearer ${token}"; do
-              if curl -fsS -m 30 -o /dev/null -X POST -H "${auth}" -H 'Content-Type: application/json' \
-                   -d "{\"value\":\"${value}\"}" \
-                   "https://api.machines.dev/v1/apps/${FLY_APP}/machines/${FLY_MACHINE}/metadata/${key}"; then
-                done_ok=yes; break
-              fi
+            # Retried with pauses: the Machines API answers 429 when called in quick succession
+            for attempt in 1 2 3 4 5 6; do
+              for auth in "Authorization: FlyV1 ${token}" "Authorization: Bearer ${token}"; do
+                if curl -fsS -m 30 -o /dev/null -X POST -H "${auth}" -H 'Content-Type: application/json' \
+                     -d "{\"value\":\"${value}\"}" \
+                     "https://api.machines.dev/v1/apps/${FLY_APP}/machines/${FLY_MACHINE}/metadata/${key}"; then
+                  done_ok=yes; break
+                fi
+              done
+              [ -n "${done_ok}" ] && break
+              sleep $((attempt * 5))
             done
             [ -n "${done_ok}" ] || { echo "::error::Could not set ${key} on ${FLY_MACHINE}"; exit 1; }
           done

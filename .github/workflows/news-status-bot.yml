@@ -36,7 +36,7 @@ jobs:
       WAHA_STATUS_ENABLED: ${{ vars.WAHA_STATUS_ENABLED || 'false' }}
       # Normal stories post once they are 135 minutes old; runs are 15 minutes apart, so allow a wider window
       MAX_RSS_NORMAL_AGE_MINUTES: '165'
-      POSTED_URLS_FILE: ${{ runner.temp }}/posted-urls.json
+      POSTED_URLS_FILE: /tmp/news-state/posted-urls.json
       MAX_STORY_AGE_HOURS: ${{ vars.MAX_STORY_AGE_HOURS || '36' }}
       MIN_POST_INTERVAL_MINUTES: ${{ vars.MIN_POST_INTERVAL_MINUTES || '135' }}
       PRIORITY_MIN_INTERVAL_MINUTES: ${{ vars.PRIORITY_MIN_INTERVAL_MINUTES || '30' }}

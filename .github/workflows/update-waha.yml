@@ -45,11 +45,17 @@ jobs:
         run: |
           set -euo pipefail
           api="https://api.machines.dev/v1/apps/${FLY_APP}/machines/${FLY_MACHINE}"
-          # Org tokens already start with "FlyV1 "; personal tokens need "Bearer "
-          case "${FLY_API_TOKEN}" in
-            "FlyV1 "*) auth="Authorization: ${FLY_API_TOKEN}" ;;
-            *) auth="Authorization: Bearer ${FLY_API_TOKEN}" ;;
-          esac
+          # Works with or without the "FlyV1 " prefix: try each header form
+          token="${FLY_API_TOKEN#FlyV1 }"
+          auth=""
+          for candidate in "Authorization: FlyV1 ${token}" "Authorization: Bearer ${token}"; do
+            if curl -fsS -m 30 -o /dev/null -H "${candidate}" "https://api.machines.dev/v1/apps/${FLY_APP}"; then
+              auth="${candidate}"; break
+            fi
+          done
+          if [ -z "${auth}" ]; then
+            echo "::error::Fly rejected FLY_API_TOKEN; update the GitHub secret"; exit 1
+          fi
           fly() { curl -fsS -m 120 -H "${auth}" -H 'Content-Type: application/json' "$@"; }
 
           latest=$(curl -fsS -m 30 "https://hub.docker.com/v2/repositories/${IMAGE_REPO}/tags/${IMAGE_TAG}" \

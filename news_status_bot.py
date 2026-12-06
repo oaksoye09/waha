@@ -26,6 +26,15 @@ RSSHUB_URL = os.getenv("RSSHUB_URL", "https://rsshub.app").rstrip("/")
 USER_AGENT = "WahaNewsStatusBot/1.0"
 VIRAL_WORDS = ("viral", "trend", "gündem oldu", "gündem yarattı", "izlenme rekoru", "rekor kırdı", "çok konuşuldu", "sosyal medyada", "paylaşım rekoru")
 FUNNY_WORDS = ("komik", "güldüren", "kahkaha", "gülümseten", "mizah", "şaka", "eğlenceli", "ilginç görüntü")
+# Importance of a story by its wording; the bot posts the most important story first
+IMPORTANCE_WORDS = {
+    "son dakika": 60, "flaş": 50, "acil": 30, "sıcak gelişme": 40, "resmen açıklandı": 25,
+    "deprem": 45, "patlama": 45, "saldırı": 45, "terör": 45, "savaş": 40, "füze": 35, "şehit": 50,
+    "hayatını kaybetti": 40, "öldü": 35, "ölü": 35, "yaralı": 25, "yangın": 30, "sel": 25, "kaza": 20,
+    "gözaltı": 25, "tutuklandı": 25, "operasyon": 20, "istifa": 35, "görevden alındı": 30,
+    "cumhurbaşkanı": 20, "erdoğan": 20, "bakan": 15, "meclis": 15, "seçim": 25,
+    "faiz": 25, "merkez bankası": 25, "asgari ücret": 35, "zam": 25, "emekli": 20, "enflasyon": 25,
+}
 VIDEO_WORDS = ("video", "videolu", "görüntü", "izle", "kamera", "son dakika görüntü")
 TRACKING_KEYS = {"fbclid", "gclid", "ref", "ref_src", "s", "si", "source", "utm_campaign", "utm_medium", "utm_source", "utm_term"}
 
@@ -112,6 +121,16 @@ def is_clickbait(title: str) -> bool:
     return bool(CLICKBAIT_PATTERNS.search(folded)) or folded.count("?") >= 2
 
 
+def importance(text: str) -> int:
+    # Short words must match whole ("zam" but not "zaman"); longer ones may take Turkish suffixes
+    total = 0
+    for word, weight in IMPORTANCE_WORDS.items():
+        end = r"\b" if len(word) <= 4 else ""
+        if re.search(rf"\b{re.escape(word)}{end}", text):
+            total += weight
+    return total
+
+
 def make_story(entry: dict, source: str) -> Story | None:
     title = html.unescape(re.sub(r"<[^>]*>", " ", str(entry.get("title", "")))).strip()
     link = str(entry.get("link", "")).strip()
@@ -127,6 +146,7 @@ def make_story(entry: dict, source: str) -> Story | None:
         score += 120
     elif any(w in text for w in VIDEO_WORDS):
         score += 30
+    score += importance(text)
     if any(w in text for w in FUNNY_WORDS):
         score += 80
     if any(w in text for w in VIRAL_WORDS):

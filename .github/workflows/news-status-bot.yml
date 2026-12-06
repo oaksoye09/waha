@@ -34,9 +34,9 @@ jobs:
       WAHA_SESSION: ${{ vars.WAHA_SESSION || 'default' }}
       # Publishing stays off until the repository variable is set to "true"
       WAHA_STATUS_ENABLED: ${{ vars.WAHA_STATUS_ENABLED || 'false' }}
-      # X (Twitter) pages come from the private RSSHub on the Oracle server (deploy/oracle-rsshub.sh)
-      RSSHUB_URL: https://rss.92-6-28-88.sslip.io
-      RSSHUB_KEY: ${{ secrets.WAHA_API_KEY }}
+      # Normal stories post once they are 135 minutes old; runs are 15 minutes apart, so allow a wider window
+      MAX_RSS_NORMAL_AGE_MINUTES: '165'
+      POSTED_URLS_FILE: ${{ runner.temp }}/posted-urls.json
       MAX_STORY_AGE_HOURS: ${{ vars.MAX_STORY_AGE_HOURS || '36' }}
       MIN_POST_INTERVAL_MINUTES: ${{ vars.MIN_POST_INTERVAL_MINUTES || '135' }}
       PRIORITY_MIN_INTERVAL_MINUTES: ${{ vars.PRIORITY_MIN_INTERVAL_MINUTES || '30' }}
@@ -59,6 +59,10 @@ jobs:
 
       - name: Install dependencies
         run: pip install -r requirements-news.txt
+
+      - name: Install ffmpeg
+        # Status videos are trimmed to 90 seconds and re-encoded
+        run: command -v ffmpeg >/dev/null || (sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg)
 
       - name: Wake WAHA and wait for WhatsApp
         # Render's free plan sleeps when idle; the first request wakes it

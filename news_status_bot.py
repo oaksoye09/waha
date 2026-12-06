@@ -9,12 +9,17 @@ import email.utils
 import html
 import json
 import os
+import shutil
+import subprocess
+import tempfile
+import base64
 import re
 import sys
 import time
+import unicodedata
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass
-from urllib.parse import parse_qsl, quote, urlencode, urlparse, urlunparse
+from urllib.parse import parse_qsl, urlencode, urljoin, urlparse, urlunparse
 
 import feedparser
 import requests
@@ -24,18 +29,16 @@ WAHA_SESSION = os.getenv("WAHA_SESSION", "default")
 FEEDS_URL = os.getenv("FEEDS_URL", "https://raw.githubusercontent.com/oaksoye09/waha/core/feeds.txt")
 RSSHUB_URL = os.getenv("RSSHUB_URL", "https://rsshub.app").rstrip("/")
 USER_AGENT = "WahaNewsStatusBot/1.0"
-VIRAL_WORDS = ("viral", "trend", "gündem oldu", "gündem yarattı", "izlenme rekoru", "rekor kırdı", "çok konuşuldu", "sosyal medyada", "paylaşım rekoru")
+MAX_STATUS_VIDEO_SECONDS = 90
+VIRAL_WORDS = ("viral", "trend", "gündem oldu", "gündem yarattı", "izlenme rekoru", "rekor kırdı", "çok konuşuldu", "sosyal medyada", "paylaşım rekoru", "ilgi gördü", "yoğun ilgi", "gündem yaratan")
 FUNNY_WORDS = ("komik", "güldüren", "kahkaha", "gülümseten", "mizah", "şaka", "eğlenceli", "ilginç görüntü")
-# Importance of a story by its wording; the bot posts the most important story first
-IMPORTANCE_WORDS = {
-    "son dakika": 60, "flaş": 50, "acil": 30, "sıcak gelişme": 40, "resmen açıklandı": 25,
-    "deprem": 45, "patlama": 45, "saldırı": 45, "terör": 45, "savaş": 40, "füze": 35, "şehit": 50,
-    "hayatını kaybetti": 40, "öldü": 35, "ölü": 35, "yaralı": 25, "yangın": 30, "sel": 25, "kaza": 20,
-    "gözaltı": 25, "tutuklandı": 25, "operasyon": 20, "istifa": 35, "görevden alındı": 30,
-    "cumhurbaşkanı": 20, "erdoğan": 20, "bakan": 15, "meclis": 15, "seçim": 25,
-    "faiz": 25, "merkez bankası": 25, "asgari ücret": 35, "zam": 25, "emekli": 20, "enflasyon": 25,
-}
 VIDEO_WORDS = ("video", "videolu", "görüntü", "izle", "kamera", "son dakika görüntü")
+URGENT_WORDS = ("cinayet", "öldü", "öldürüldü", "öldürülen", "ölü bulundu", "hayatını kaybetti", "hayatını kaybeden", "can verdi", "ölüm", "silahlı saldırı", "silahla vuruldu", "vurularak öldürüldü", "kurşunlandı", "ateş açıldı", "silah sesleri", "bıçaklandı", "şüpheli ölüm", "son dakika", "operasyon", "baskın", "gözaltına alındı", "yakalandı", "tutuklandı")
+FUNNY_EMOJIS = set("😂🤣😅😆😹😜😝🤪🤭😄😁😛🤡")
+MAX_X_AGE_HOURS = 24
+MAX_RSS_BREAKING_AGE_MINUTES = 120
+# A normal story waits until it is 135 minutes old; GitHub runs every 15 minutes, so it may be picked up a little later
+MAX_RSS_NORMAL_AGE_MINUTES = int(os.getenv("MAX_RSS_NORMAL_AGE_MINUTES", "135"))
 TRACKING_KEYS = {"fbclid", "gclid", "ref", "ref_src", "s", "si", "source", "utm_campaign", "utm_medium", "utm_source", "utm_term"}
 
 @dataclass
@@ -47,10 +50,87 @@ class Story:
     summary: str
     video_url: str | None
     score: int
+    page_name: str | None = None
+    image_url: str | None = None
 
 
 def log(message: str) -> None:
     print(f"[news-status] {message}", flush=True)
+
+
+def _contains_news_term(text: str, term: str) -> bool:
+    normalized = unicodedata.normalize("NFC", term.casefold()).strip()
+    if not normalized:
+        return False
+    if " " in normalized:
+        return normalized in unicodedata.normalize("NFC", text.casefold())
+    return re.search(r"(?<!\w)" + re.escape(normalized) + r"(?!\w)", text, re.UNICODE) is not None
+
+
+def has_major_earthquake(text: str) -> bool:
+    normalized = unicodedata.normalize("NFC", text).casefold()
+    if not _contains_news_term(normalized, "deprem"):
+        return False
+    patterns = (
+        r"(\d+(?:[.,]\d+)?)\s*(?:büyüklüğünde|şiddetinde)?[^.!?]{0,35}deprem",
+        r"deprem[^0-9]{0,35}(\d+(?:[.,]\d+)?)\s*(?:büyüklüğünde|şiddetinde)?",
+    )
+    for pattern in patterns:
+        for match in re.finditer(pattern, normalized, re.IGNORECASE):
+            try:
+                magnitude = float(match.group(1).replace(",", "."))
+            except ValueError:
+                continue
+            if 0.0 < magnitude < 10.0 and magnitude >= 4.5:
+                return True
+    return False
+
+
+def is_immediate_story(story: Story) -> bool:
+    text = unicodedata.normalize("NFC", f"{story.title} {story.summary}").casefold()
+    return (any(_contains_news_term(text, word) for word in URGENT_WORDS)
+            or has_major_earthquake(text)
+            or any(_contains_news_term(text, word) for word in VIRAL_WORDS + FUNNY_WORDS)
+            or any(char in FUNNY_EMOJIS for char in text))
+
+
+EVENT_STOP_WORDS = {"dakika", "son", "yeni", "güncel", "gelişme", "açıklama", "olay", "yıl", "yıllık", "kez", "sayı", "iddiası", "iddia", "video", "görüntü", "paylaşım", "haber", "sonrası", "bugün"}
+
+
+def story_fingerprint(story: Story) -> str:
+    text = unicodedata.normalize("NFKC", f"{story.title} {story.summary}").casefold()
+    text = re.sub(r"https?://\S+", " ", text)
+    tokens = re.findall(r"[^\W_]+", text, re.UNICODE)
+    significant = [token for token in tokens if token not in EVENT_STOP_WORDS and not token.isdigit()]
+    if not significant:
+        significant = tokens
+    return " ".join(significant[:36])
+
+
+def headline_similarity(left: str, right: str) -> float:
+    a = set(re.findall(r"[^\W_]+", unicodedata.normalize("NFKC", left).casefold(), re.UNICODE)) - EVENT_STOP_WORDS
+    b = set(re.findall(r"[^\W_]+", unicodedata.normalize("NFKC", right).casefold(), re.UNICODE)) - EVENT_STOP_WORDS
+    if not a or not b:
+        return 0.0
+    return len(a & b) / min(len(a), len(b))
+
+
+def story_priority(story: Story) -> int:
+    if is_immediate_story(story):
+        return 4
+    if story.source.startswith("x.com/"):
+        return 3
+    if story.video_url:
+        return 2
+    return 1
+
+
+def story_age_limit_minutes(story: Story) -> int:
+    if story.source.startswith("x.com/"):
+        return MAX_X_AGE_HOURS * 60
+    if is_immediate_story(story):
+        return MAX_RSS_BREAKING_AGE_MINUTES
+    return MAX_RSS_NORMAL_AGE_MINUTES
 
 
 def canonical_url(value: str) -> str:
@@ -70,12 +150,167 @@ def resolve_source(url: str) -> tuple[str, str]:
     p = urlparse(url)
     if p.hostname and p.hostname.lower() in {"x.com", "www.x.com", "twitter.com", "www.twitter.com"}:
         handle = p.path.strip("/").split("/")[0]
-        if handle and handle.lower() not in {"home", "explore", "search", "i"}:
-            # The Oracle RSSHub is private: RSSHUB_KEY is its ACCESS_KEY
-            key = os.getenv("RSSHUB_KEY", "")
-            query = f"?key={quote(key)}" if key else ""
-            return f"{RSSHUB_URL}/twitter/user/{handle}{query}", handle
+        return url, f"x.com/{handle or 'profile'}"
     return url, (p.hostname or "feed").removeprefix("www.")
+
+
+def _x_json_unescape(value: str) -> str:
+    decoded = value
+    for _ in range(4):
+        previous = decoded
+        try:
+            candidate = json.loads('"' + decoded + '"')
+        except (json.JSONDecodeError, TypeError):
+            candidate = decoded
+        decoded = html.unescape(candidate)
+        decoded = decoded.replace("\\n", "\n").replace("\\r", "\r").replace("\\t", "\t")
+        if decoded == previous:
+            break
+    return decoded
+
+
+def is_gusholder_roundup(text: str) -> bool:
+    normalized = unicodedata.normalize("NFKC", text).casefold()
+    handle = urlparse(os.getenv("ROUNDUP_SOURCE_URL", "https://x.com/gusholderhaber")).path.strip("/").casefold()
+    if handle and handle in {"gusholderhaber", "gusholder"}:
+        roundup_markers = ("günün en önemli gelişmeleri", "türkiye gündemi", "gundem ozeti", "gündem özeti")
+        if any(marker in normalized for marker in roundup_markers):
+            return True
+    return False
+
+
+def fetch_x_profile(profile_url: str, source: str) -> list[Story]:
+    """Read public X profile timeline HTML without an RSS proxy; only public posts are parsed."""
+    response = requests.get(
+        profile_url,
+        headers={"User-Agent": USER_AGENT, "Accept": "text/html,application/xhtml+xml", "Referer": "https://x.com/"},
+        timeout=22,
+    )
+    response.raise_for_status()
+    page = response.text
+    handle = urlparse(profile_url).path.strip("/").split("/")[0]
+    script_blocks = re.findall(r'<script[^>]*>(.*?)</script>', page, re.DOTALL | re.IGNORECASE)
+    timeline = max(script_blocks, key=lambda block: block.count('entry_id') + block.count('full_text'), default=page)
+    tweet_objects = list(re.finditer(r'"tweet"\s*:\s*\{', timeline))
+    if tweet_objects:
+        tweet_spans = []
+        for match in tweet_objects:
+            start = match.end() - 1
+            depth = 0
+            quoted = False
+            escaped = False
+            end = None
+            for position in range(start, len(timeline)):
+                char = timeline[position]
+                if quoted:
+                    if escaped:
+                        escaped = False
+                    elif char == "\\":
+                        escaped = True
+                    elif char == '"':
+                        quoted = False
+                elif char == '"':
+                    quoted = True
+                elif char == '{':
+                    depth += 1
+                elif char == '}':
+                    depth -= 1
+                    if depth == 0:
+                        end = position + 1
+                        break
+            if end:
+                tweet_spans.append(timeline[start:end])
+        blocks = tweet_spans
+    else:
+        text_positions = list(re.finditer(r'full_text[\\]*":[\\]*"(.+?)[\\]*",[\\]*"hashtag_entities', timeline, re.DOTALL))
+        blocks = [timeline[m.start():text_positions[i + 1].start() if i + 1 < len(text_positions) else min(len(timeline), m.end() + 16000)] for i, m in enumerate(text_positions)]
+    found: list[Story] = []
+    screen_names = re.findall(r'screen_name[\\]*":[\\]*"([A-Za-z0-9_]+)', timeline)
+    page_names = re.findall(r'"core"[\\]*:\\?\{[\\]*"name[\\]*":[\\]*"([^"\\]+)', timeline)
+    if not page_names:
+        page_names = re.findall(r'"name"\s*:\s*"((?:\\\\.|[^"\\\\])*)"\s*,\s*"screen_name"\s*:', timeline)
+    account_name = next((name for name in screen_names if name.casefold() == handle.casefold()), handle)
+    page_name = _x_json_unescape(page_names[0]) if page_names else account_name
+    seen_ids: set[str] = set()
+    for block in blocks:
+        text_match = re.search(r'full_text[\\]*":[\\]*"((?:\\\\.|[^"\\\\])*)', block, re.DOTALL)
+        if not text_match:
+            continue
+        entry_match = re.search(r'entry_id.{0,100}?tweet-(\d+)', block)
+        if not entry_match:
+            entry_match = re.search(r'"(?:rest_id|id_str)"\s*:\s*"?(\d+)', block)
+        if not entry_match:
+            entry_match = re.search(r'"id"\s*:\s*"?(\d{15,})', block)
+        if not entry_match:
+            continue
+        status_id = entry_match.group(1)
+        if status_id in seen_ids:
+            continue
+        seen_ids.add(status_id)
+        chunk = block
+        body = _x_json_unescape(text_match.group(1)).strip()
+        body = re.sub(r"(?:\\\\[nrt])+$", "", body).rstrip()
+        if not body or "\ufffd" in body or body.endswith("\\\\"):
+            continue
+        if is_gusholder_roundup(body):
+            continue
+        canonical = f"https://x.com/{handle}/status/{status_id}"
+        links = re.findall(r'https?://t\.co/[A-Za-z0-9]+', body)
+        expanded = re.findall(r'"expanded_url":"(https?://[^"\\]+)"', chunk)
+        article_link = _x_json_unescape(expanded[0]) if expanded else canonical
+        urls = re.findall(r'https?://[^\s<>]+', body)
+        title_text = body
+        for link in urls:
+            title_text = title_text.replace(link, " ")
+        title_text = re.sub(r"\s+", " ", title_text).strip(" -–|\n")
+        title_text = title_text.rstrip("\\ ")
+        if not title_text:
+            title_text = "X paylaşımı"
+        video_url = None
+        video_match = re.search(r'video_info[\\]*":[\\]*\{.*?variants[\\]*":[\\]*\[(.*?)\]', chunk, re.DOTALL)
+        if video_match:
+            variants = re.findall(r'bitrate[\\]*":(\d+),[\\]*"content_type[\\]*":[\\]*"video/mp4[\\]*",[\\]*"url[\\]*":[\\]*"(https?://[^"\\]+)', video_match.group(1))
+            if variants:
+                variants.sort(key=lambda item: int(item[0]))
+                video_url = _x_json_unescape(variants[-1][1])
+        published = None
+        created_ms = re.search(r'created_at_ms[\\]*":(\d+)', block)
+        if created_ms:
+            published = dt.datetime.fromtimestamp(int(created_ms.group(1)) / 1000, tz=dt.timezone.utc)
+        else:
+            created = re.search(r'"created_at":"([^"]+)"', chunk)
+            if created:
+                try:
+                    published = dt.datetime.strptime(_x_json_unescape(created.group(1)), "%a %b %d %H:%M:%S %z %Y").astimezone(dt.timezone.utc)
+                except ValueError:
+                    pass
+        views = re.search(r'views[\\]*":\{[\\]*"count[\\]*":"?(\d+)', block)
+        summary = f"{body} {' '.join(links)}".strip()
+        entry = {"title": title_text, "link": article_link if article_link != canonical else canonical, "summary": summary}
+        story = make_story(entry, source)
+        if not story:
+            continue
+        story.link = canonical
+        story.title = title_text
+        story.summary = body[:2000]
+        story.published = published
+        story.video_url = video_url
+        story.image_url = None
+        story.page_name = page_name
+        if video_url:
+            story.score += 180
+        if views:
+            view_count = int(views.group(1))
+            story.score += min(150, int(view_count ** 0.5))
+        if not published:
+            # Do not treat an undated X post as fresh; stale media can be mismatched.
+            continue
+        age_hours = max(0, (dt.datetime.now(dt.timezone.utc) - published).total_seconds() / 3600)
+        if age_hours > MAX_X_AGE_HOURS:
+            continue
+        story.score += max(0, 48 - int(age_hours))
+        found.append(story)
+    return found
 
 
 def parse_published(entry: dict) -> dt.datetime | None:
@@ -99,6 +334,79 @@ def parse_published(entry: dict) -> dt.datetime | None:
     return None
 
 
+def find_image(entry: dict) -> str | None:
+    primary: list[str] = []
+    fallback: list[str] = []
+    for key in ("media_thumbnail", "image", "images"):
+        value = entry.get(key)
+        if isinstance(value, list):
+            for item in value:
+                if isinstance(item, dict):
+                    value_url = item.get("url") or item.get("href") or ""
+                    (primary if key in ("image", "images") else fallback).append(value_url)
+                elif isinstance(item, str):
+                    (primary if key in ("image", "images") else fallback).append(item)
+        elif isinstance(value, dict):
+            (primary if key in ("image", "images") else fallback).append(value.get("url") or value.get("href") or "")
+        elif isinstance(value, str):
+            (primary if key in ("image", "images") else fallback).append(value)
+    for item in (entry.get("media_content", []) or []) + (entry.get("links", []) or []) + (entry.get("enclosures", []) or []):
+        mime = (item.get("type") or item.get("medium") or "").lower()
+        href = item.get("href") or item.get("url")
+        if href and (mime.startswith("image/") or mime == "image"):
+            (primary if mime.startswith("image/") else fallback).append(href)
+    for key in ("summary", "description", "content"):
+        value = entry.get(key, "")
+        if isinstance(value, list):
+            value = " ".join(str(item.get("value", "")) for item in value if isinstance(item, dict))
+        for raw_url in re.findall(r"<img\b[^>]*?src\s*=\s*['\"]([^'\"]+)", str(value), re.IGNORECASE):
+            primary.append(html.unescape(raw_url))
+    for thumbnail in entry.get("media_thumbnail", []) or []:
+        if isinstance(thumbnail, dict):
+            fallback.append(thumbnail.get("url") or thumbnail.get("href") or "")
+    base_url = str(entry.get("link", ""))
+    for candidate in primary + fallback:
+        if candidate:
+            resolved = urljoin(base_url, candidate)
+            if urlparse(resolved).scheme in {"http", "https"}:
+                return resolved
+    return None
+
+
+def download_image_bytes(image_url: str, max_bytes: int = 12 * 1024 * 1024) -> tuple[bytes, str]:
+    response = requests.get(image_url, headers={"User-Agent": USER_AGENT}, timeout=(15, 45), stream=True)
+    try:
+        response.raise_for_status()
+        content_type = response.headers.get("Content-Type", "image/jpeg").split(";", 1)[0].lower()
+        if content_type not in {"image/jpeg", "image/png", "image/webp"}:
+            raise ValueError(f"unsupported news image type: {content_type}")
+        chunks = []
+        size = 0
+        for chunk in response.iter_content(256 * 1024):
+            if not chunk:
+                continue
+            size += len(chunk)
+            if size > max_bytes:
+                raise ValueError("news image exceeds the in-memory size limit")
+            chunks.append(chunk)
+        if not chunks:
+            raise ValueError("news image is empty")
+        return b"".join(chunks), content_type
+    finally:
+        response.close()
+
+
+def find_image_from_x_tweet(tweet_block: str, tweet_url: str) -> str | None:
+    candidates = re.findall(r"(?:media_url_https|media_url)[\\]*\":[\\]*\"(https?://[^\"\\]+)\"", tweet_block)
+    for candidate in candidates:
+        if candidate.lower().split("?", 1)[0].endswith((".jpg", ".jpeg", ".png", ".webp")):
+            return candidate
+    photo = re.search(r"expanded_url[\\]*\":[\\]*\"(https?://[^\"\\]+/photo/\\d+)", tweet_block)
+    if photo:
+        return photo.group(1) + "?format=jpg&name=large"
+    return None
+
+
 def find_video(entry: dict) -> str | None:
     links = []
     for item in (entry.get("enclosures", []) or []) + (entry.get("media_content", []) or []) + (entry.get("links", []) or []):
@@ -106,11 +414,6 @@ def find_video(entry: dict) -> str | None:
     for link, mime in links:
         if link and (str(mime).lower().startswith("video/") or urlparse(link).path.lower().endswith((".mp4", ".m4v"))):
             return link
-    # RSSHub puts X (Twitter) videos inside the description HTML
-    description = str(entry.get("summary", entry.get("description", "")))
-    match = re.search(r"<(?:video|source)\b[^>]*\bsrc=[\"']([^\"']+)", description)
-    if match:
-        return html.unescape(match.group(1))
     return None
 
 
@@ -129,16 +432,6 @@ def is_clickbait(title: str) -> bool:
     return bool(CLICKBAIT_PATTERNS.search(folded)) or folded.count("?") >= 2
 
 
-def importance(text: str) -> int:
-    # Short words must match whole ("zam" but not "zaman"); longer ones may take Turkish suffixes
-    total = 0
-    for word, weight in IMPORTANCE_WORDS.items():
-        end = r"\b" if len(word) <= 4 else ""
-        if re.search(rf"\b{re.escape(word)}{end}", text):
-            total += weight
-    return total
-
-
 def make_story(entry: dict, source: str) -> Story | None:
     title = html.unescape(re.sub(r"<[^>]*>", " ", str(entry.get("title", "")))).strip()
     link = str(entry.get("link", "")).strip()
@@ -147,34 +440,51 @@ def make_story(entry: dict, source: str) -> Story | None:
     if is_clickbait(title):
         return None
     summary = html.unescape(re.sub(r"<[^>]*>", " ", str(entry.get("summary", entry.get("description", "")))))
-    text = f"{title} {summary}".casefold()
+    text = unicodedata.normalize("NFC", f"{title} {summary}").casefold()
     video = find_video(entry)
     score = 0
+    urgent = any(_contains_news_term(text, w) for w in URGENT_WORDS)
+    if urgent:
+        score += 300
     if video:
-        score += 120
-    elif any(w in text for w in VIDEO_WORDS):
+        score += 180
+    elif any(_contains_news_term(text, w) for w in VIDEO_WORDS):
         score += 30
-    score += importance(text)
-    if any(w in text for w in FUNNY_WORDS):
-        score += 80
-    if any(w in text for w in VIRAL_WORDS):
-        score += 65
+    if any(_contains_news_term(text, w) for w in FUNNY_WORDS):
+        score += 220
+    if any(_contains_news_term(text, w) for w in VIRAL_WORDS):
+        score += 180
+    if urgent and video:
+        score += 180
+    if urgent and any(_contains_news_term(text, w) for w in ("saldırı", "vuruldu", "öldürüldü", "cinayet", "bıçaklandı")):
+        score += 140
     if urlparse(link).hostname and urlparse(link).hostname.endswith("x.com"):
         score += 10
     published = parse_published(entry)
     if published:
         age_h = max(0, (dt.datetime.now(dt.timezone.utc) - published).total_seconds() / 3600)
-        if age_h > float(os.getenv("MAX_STORY_AGE_HOURS", "36")):
+        story_probe = Story(title, link, source, published, summary, video, score)
+        max_age_hours = story_age_limit_minutes(story_probe) / 60
+        if age_h > max_age_hours:
             return None
-        score += max(0, 36 - int(age_h))
+        score += max(0, int((max_age_hours - age_h) * 2))
     else:
         score += 5
-    return Story(title[:240], link, source, published, summary[:800], video, score)
+    story = Story(title[:240], link, source, published, summary[:800], video, score, image_url=find_image(entry))
+    if is_gusholder_roundup(f"{story.title} {story.summary}"):
+        return None
+    return story
 
 
 def fetch_feed(feed_url: str) -> list[Story]:
     resolved, source = resolve_source(feed_url)
     try:
+        if urlparse(resolved).hostname and urlparse(resolved).hostname.lower() in {"x.com", "www.x.com", "twitter.com", "www.twitter.com"}:
+            try:
+                return fetch_x_profile(resolved, source)
+            except requests.RequestException as exc:
+                log(f"X page unavailable: {source} ({type(exc).__name__})")
+                return []
         response = requests.get(resolved, headers={"User-Agent": USER_AGENT, "Accept": "application/rss+xml, application/atom+xml, application/xml, text/xml, */*"}, timeout=18)
         response.raise_for_status()
         parsed = feedparser.parse(response.content)
@@ -182,6 +492,9 @@ def fetch_feed(feed_url: str) -> list[Story]:
             log(f"feed parse failed: {source}")
             return []
         results = []
+        feed_title = str(parsed.feed.get("title", "")).strip()
+        if feed_title:
+            source = html.unescape(feed_title)[:100]
         for entry in parsed.entries[:20]:
             story = make_story(entry, source)
             if story:
@@ -190,6 +503,45 @@ def fetch_feed(feed_url: str) -> list[Story]:
     except Exception as exc:
         log(f"feed unavailable: {source} ({type(exc).__name__})")
         return []
+
+
+def prepare_status_video(video_url: str) -> str:
+    """Download a source clip and make a WhatsApp-compatible MP4 no longer than 90 seconds."""
+    if shutil.which("ffmpeg") is None or shutil.which("ffprobe") is None:
+        raise RuntimeError("ffmpeg and ffprobe are required to safely trim Status videos")
+    response = requests.get(video_url, headers={"User-Agent": USER_AGENT}, timeout=(20, 90), stream=True)
+    response.raise_for_status()
+    with tempfile.TemporaryDirectory(prefix="waha-status-") as directory:
+        source = os.path.join(directory, "source-video")
+        output = os.path.join(directory, "status.mp4")
+        size = 0
+        with open(source, "wb") as output_file:
+            for chunk in response.iter_content(1024 * 1024):
+                if not chunk:
+                    continue
+                size += len(chunk)
+                if size > 250 * 1024 * 1024:
+                    raise ValueError("source video exceeds the safe download limit")
+                output_file.write(chunk)
+        probe = subprocess.run(
+            ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "default=noprint_wrappers=1:nokey=1", source],
+            check=True, capture_output=True, text=True, timeout=30,
+        )
+        duration = float(probe.stdout.strip())
+        if duration <= 0:
+            raise ValueError("video duration is missing")
+        subprocess.run(
+            ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-i", source,
+             "-t", str(MAX_STATUS_VIDEO_SECONDS), "-map", "0:v:0", "-map", "0:a?",
+             "-vf", "scale=min(1280\\,iw):-2", "-c:v", "libx264", "-preset", "veryfast",
+             "-crf", "23", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "128k",
+             "-movflags", "+faststart", output],
+            check=True, capture_output=True, timeout=180,
+        )
+        with open(output, "rb") as video_file:
+            encoded = base64.b64encode(video_file.read()).decode("ascii")
+        log(f"video prepared; source_seconds={duration:.1f}; status_seconds={min(duration, MAX_STATUS_VIDEO_SECONDS):.1f}; temp_files_cleaned=true")
+        return "data:video/mp4;base64," + encoded
 
 
 def headers() -> dict[str, str]:
@@ -209,42 +561,189 @@ def ensure_session(session: str, h: dict[str, str]) -> None:
         raise RuntimeError("Configured WAHA session is not using GOWS")
 
 
-def status_history(session: str, h: dict[str, str]) -> tuple[set[str], int | None]:
-    """Return links already posted to Status and the time of the newest own post."""
-    response = requests.get(f"{WAHA_URL}/api/{session}/chats/status%40broadcast/messages?limit=100&downloadMedia=false", headers=h, timeout=30)
-    response.raise_for_status()
-    data = response.json()
-    messages = data if isinstance(data, list) else data.get("messages", [])
-    seen = set()
-    last_posted = None
-    for item in messages:
-        if item.get("fromMe"):
+def story_fingerprint(story: Story) -> str:
+    """Normalize a headline so syndications/alternate links for one event dedupe together."""
+    text = unicodedata.normalize("NFKC", f"{story.title} {story.summary}").casefold()
+    text = re.sub(r"https?://\S+", " ", text)
+    tokens = re.findall(r"[^\W_]+", text, re.UNICODE)
+    stop_words = {"son", "dakika", "gündem", "video", "özel", "açıklama", "haberi", "haber", "paylaşım"}
+    useful = [token for token in tokens if token not in stop_words and len(token) > 1]
+    return " ".join(useful[:24])
+
+
+def headline_similarity(left: str, right: str) -> float:
+    stop = {"son", "dakika", "gündem", "video", "özel", "açıklama", "haberi", "haber", "paylaşım", "ile", "için", "ve", "bir"}
+    left_tokens = set(re.findall(r"[^\W_]+", unicodedata.normalize("NFKC", left).casefold(), re.UNICODE)) - stop
+    right_tokens = set(re.findall(r"[^\W_]+", unicodedata.normalize("NFKC", right).casefold(), re.UNICODE)) - stop
+    if not left_tokens or not right_tokens:
+        return 0.0
+    return len(left_tokens & right_tokens) / min(len(left_tokens), len(right_tokens))
+
+
+def load_posted_urls(path: str) -> set[str]:
+    try:
+        with open(path, encoding="utf-8") as file:
+            entries = json.load(file)
+        if not isinstance(entries, dict):
+            return set()
+        cutoff = dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=30)
+        return {canonical_url(url) for url, stamp in entries.items() if dt.datetime.fromisoformat(stamp) >= cutoff}
+    except (OSError, ValueError, TypeError, AttributeError):
+        return set()
+
+
+def load_story_fingerprints(path: str) -> set[str]:
+    try:
+        with open(path, encoding="utf-8") as file:
+            entries = json.load(file)
+        cutoff = dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=30)
+        return {value["fingerprint"] for value in entries.values() if isinstance(value, dict) and dt.datetime.fromisoformat(value["timestamp"]) >= cutoff and value.get("fingerprint")}
+    except (OSError, ValueError, TypeError, AttributeError, KeyError):
+        return set()
+
+
+def save_story_record(path: str, story: Story) -> None:
+    if not path:
+        return
+    records = {}
+    try:
+        with open(path, encoding="utf-8") as file:
+            previous = json.load(file)
+        if isinstance(previous, dict):
+            records = previous
+    except (OSError, ValueError, TypeError):
+        pass
+    cutoff = dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=30)
+    retained = {}
+    for key, value in records.items():
+        try:
+            if dt.datetime.fromisoformat(value["timestamp"]) >= cutoff:
+                retained[key] = value
+        except (TypeError, ValueError, KeyError):
+            continue
+    retained[canonical_url(story.link)] = {"timestamp": dt.datetime.now(dt.timezone.utc).isoformat(), "fingerprint": story_fingerprint(story)}
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    temporary = path + ".tmp"
+    with open(temporary, "w", encoding="utf-8") as file:
+        json.dump(retained, file, ensure_ascii=False)
+    os.replace(temporary, path)
+
+
+def save_posted_url(path: str, url: str) -> None:
+    if not path:
+        return
+    entries: dict[str, str] = {}
+    try:
+        with open(path, encoding="utf-8") as file:
+            old = json.load(file)
+        if isinstance(old, dict):
+            entries = old
+    except (OSError, ValueError, TypeError):
+        pass
+    cutoff = dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=30)
+    retained = {}
+    for key, stamp in entries.items():
+        try:
+            if dt.datetime.fromisoformat(stamp) >= cutoff:
+                retained[canonical_url(key)] = stamp
+        except (TypeError, ValueError):
+            continue
+    retained[canonical_url(url)] = dt.datetime.now(dt.timezone.utc).isoformat()
+    directory = os.path.dirname(path)
+    if directory:
+        os.makedirs(directory, exist_ok=True)
+    temporary = path + ".tmp"
+    with open(temporary, "w", encoding="utf-8") as file:
+        json.dump(retained, file, ensure_ascii=False)
+    os.replace(temporary, path)
+
+
+def sync_posted_urls(path: str, observed_urls: set[str]) -> None:
+    """Merge current WhatsApp Status URLs into persistent state; preserve recent offline records."""
+    if not path:
+        return
+    entries: dict[str, str] = {}
+    try:
+        with open(path, encoding="utf-8") as file:
+            old = json.load(file)
+        if isinstance(old, dict):
+            entries = old
+    except (OSError, ValueError, TypeError):
+        pass
+    cutoff = dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=30)
+    merged = {}
+    for url, stamp in entries.items():
+        try:
+            if dt.datetime.fromisoformat(stamp) >= cutoff:
+                merged[canonical_url(url)] = stamp
+        except (TypeError, ValueError):
+            continue
+    current_time = dt.datetime.now(dt.timezone.utc).isoformat()
+    for url in observed_urls:
+        merged[canonical_url(url)] = current_time
+    directory = os.path.dirname(path)
+    if directory:
+        os.makedirs(directory, exist_ok=True)
+    temporary = path + ".tmp"
+    with open(temporary, "w", encoding="utf-8") as file:
+        json.dump(merged, file, ensure_ascii=False)
+    os.replace(temporary, path)
+
+
+def previously_posted(session: str, h: dict[str, str]) -> tuple[set[str], set[str], float | None]:
+    seen: set[str] = set()
+    last_posted: float | None = None
+    headlines: set[str] = set()
+    cutoff = dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=30)
+    page_size = 100
+    max_pages = 100
+    for page_number in range(max_pages):
+        offset = page_number * page_size
+        response = requests.get(
+            f"{WAHA_URL}/api/{session}/chats/status%40broadcast/messages",
+            headers=h,
+            params={"limit": page_size, "offset": offset, "downloadMedia": "false"},
+            timeout=35,
+        )
+        response.raise_for_status()
+        data = response.json()
+        messages = data if isinstance(data, list) else data.get("messages", [])
+        if not messages:
+            break
+        oldest_timestamp = None
+        for item in messages:
+            if not item.get("fromMe"):
+                continue
+            stamp = item.get("timestamp")
+            if stamp:
+                try:
+                    last_posted = max(last_posted or 0.0, float(stamp))
+                    timestamp = dt.datetime.fromtimestamp(float(stamp), tz=dt.timezone.utc)
+                    oldest_timestamp = timestamp if oldest_timestamp is None else min(oldest_timestamp, timestamp)
+                    if timestamp < cutoff:
+                        continue
+                except (TypeError, ValueError, OSError, OverflowError):
+                    pass
             body = item.get("body", "") or ""
             for link in re.findall(r"https?://[^\s<>]+", body):
                 seen.add(canonical_url(link.rstrip(".,)")))
-            timestamp = int(item.get("timestamp") or 0)
-            if timestamp and (last_posted is None or timestamp > last_posted):
-                last_posted = timestamp
-    return seen, last_posted
+        # WAHA may return only a bounded recent window even when a larger offset is requested.
+        if oldest_timestamp is not None and oldest_timestamp < cutoff:
+            break
+    # Include every own Status headline (including RSS/image and video variants).
+    for item in messages:
+        if not item.get("fromMe"):
+            continue
+        body = item.get("body", "") or ""
+        headline = re.split(r"(?:\\\\n|\\n)(?:Kaynak:\\s*)?", body, maxsplit=1)[0].strip()
+        if len(re.sub(r"[^\\w]", "", headline, flags=re.UNICODE)) >= 20:
+            fingerprint = story_fingerprint(Story(headline, "https://status.local/item", "status-history", None, "", None, 0))
+            if fingerprint:
+                headlines.add(fingerprint)
+    return seen, headlines, last_posted
 
 
-def is_from_x(story: Story) -> bool:
-    host = (urlparse(story.link).hostname or "").lower()
-    return host in {"x.com", "www.x.com", "twitter.com", "www.twitter.com", "mobile.twitter.com"}
-
-
-def is_priority(story: Story) -> bool:
-    """Video, X (Twitter) and breaking ("son dakika") stories may skip the regular interval."""
-    return story.video_url is not None or is_from_x(story) or "son dakika" in story.title.casefold()
-
-
-def story_rank(story: Story) -> tuple:
-    """Video stories first, then X posts, then other priority stories, then by score and recency."""
-    published = story.published or dt.datetime.min.replace(tzinfo=dt.timezone.utc)
-    return (story.video_url is not None, is_from_x(story), is_priority(story), story.score, published)
-
-
-def too_soon(last_posted: int | None, env_name: str) -> bool:
+def too_soon(last_posted: float | None, env_name: str) -> bool:
     interval = float(os.getenv(env_name, "0"))
     if interval <= 0 or last_posted is None or os.getenv("IGNORE_POST_INTERVAL", "false").lower() == "true":
         return False
@@ -280,56 +779,127 @@ def excluded_recipients(session: str, h: dict[str, str]) -> list[str] | None:
                 lids[row["lid"]] = row["pn"]
         if len(page) < 100:
             break
-    recipients = []
+    candidate_numbers: set[str] = set()
     for contact in contacts:
         jid = contact.get("id", "")
         phone_jid = jid if jid.endswith("@c.us") else lids.get(jid, "")
         number = re.sub(r"\D", "", phone_jid.split("@", 1)[0])
         if number and number not in blocked:
-            recipients.append(jid)
+            candidate_numbers.add(number)
+
+    def verify_number(number: str) -> tuple[str, str | None]:
+        response = requests.get(
+            f"{WAHA_URL}/api/contacts/check-exists",
+            params={"session": session, "phone": number},
+            headers=h,
+            timeout=35,
+        )
+        response.raise_for_status()
+        result = response.json()
+        if not result.get("numberExists"):
+            return number, None
+        # GOWS status broadcasts are built against phone-number JIDs; check-exists may
+        # return a LID as chatId, so prefer its canonical PN result.
+        chat_id = result.get("pn") or result.get("chatId")
+        return number, chat_id if chat_id and re.search(r"@(c\.us|lid)$", chat_id) else None
+
+    recipient_by_number: dict[str, str] = {}
+    with concurrent.futures.ThreadPoolExecutor(max_workers=8) as executor:
+        for number, chat_id in executor.map(verify_number, sorted(candidate_numbers)):
+            if chat_id:
+                recipient_by_number[number] = chat_id
+
     me = requests.get(f"{WAHA_URL}/api/sessions/{session}/me", headers=h, timeout=20)
     me.raise_for_status()
-    own = (me.json() or {}).get("id")
-    if own and own not in recipients:
-        recipients.insert(0, own)
+    own = (me.json() or {}).get("id", "")
+    own_phone = own if own.endswith("@c.us") else lids.get(own, "")
+    own_number = re.sub(r"\D", "", own_phone.split("@", 1)[0]) if own_phone else ""
+    if own_number and own_number not in blocked and own.endswith("@lid"):
+        verified_own = next((jid for number, jid in recipient_by_number.items() if number == own_number), None)
+        if verified_own:
+            recipient_by_number[own_number] = verified_own
+    recipients = list(dict.fromkeys(recipient_by_number.values()))
+    log(f"Status audience: {len(recipients)} verified unique chats from {len(candidate_numbers)} phone numbers; excluded {len(blocked)} blocked numbers")
     return recipients
 
 
-def post_story(story: Story, session: str, h: dict[str, str], recipients: list[str] | None) -> None:
-    caption = f"{story.title}\n{story.link}"
+def post_story(story: Story, session: str, h: dict[str, str], recipients: list[str] | None) -> bool:
+    if story.source.startswith('x.com/'):
+        handle = story.source.split('/', 1)[1]
+        page_name = story.page_name or handle
+        attribution = f"@{handle} | {page_name}\n{story.link}"
+    else:
+        attribution = f"{story.source}\n{story.link}"
+    caption = attribution
     if story.video_url:
-        body = {"file": {"mimetype": "video/mp4", "url": story.video_url}, "caption": caption, "convert": True}
+        try:
+            video_url = prepare_status_video(story.video_url)
+        except Exception as exc:
+            log(f"video preparation failed; skipping instead of posting an unrelated text status ({type(exc).__name__})")
+            return False
+        title_lines = story.title.splitlines() or [story.title]
+        if len(story.title) <= 500:
+            caption = story.title + "\n" + caption
+        else:
+            long_text = "\n".join(title_lines)
+            footer = "\n" + attribution
+            caption = long_text[:max(0, 950 - len(footer))].rstrip() + "…" + footer
+        body = {"file": {"mimetype": "video/mp4", "data": video_url.split(",", 1)[1], "filename": "status.mp4"}, "caption": caption, "convert": False}
         if recipients is not None:
             body["contacts"] = recipients
         result = requests.post(f"{WAHA_URL}/api/{session}/status/video", headers=h, json=body, timeout=120)
         if result.ok:
             log(f"posted video status; score={story.score}; source={story.source}")
-            return
-        log(f"video status failed HTTP {result.status_code}; falling back to text")
-    body = {"text": caption, "backgroundColor": "#202124", "font": 1}
-    if recipients is not None:
-        body["contacts"] = recipients
-    result = requests.post(f"{WAHA_URL}/api/{session}/status/text", headers=h, json=body, timeout=60)
-    result.raise_for_status()
-    log(f"posted text status; score={story.score}; source={story.source}")
+            return True
+        log(f"video status failed HTTP {result.status_code}; not posting a duplicate text-only version of a video story")
+        return False
+    if story.image_url:
+        try:
+            image_data, content_type = download_image_bytes(story.image_url)
+            body = {"file": {"mimetype": content_type, "data": base64.b64encode(image_data).decode("ascii"), "filename": "news-image"}, "caption": f"{story.title}\n{attribution}"}
+            if recipients is not None:
+                body["contacts"] = recipients
+            result = requests.post(f"{WAHA_URL}/api/{session}/status/image", headers=h, json=body, timeout=90)
+            result.raise_for_status()
+            del image_data, body
+            log(f"posted image status; score={story.score}; source={story.source}; temp_files_created=false")
+            return True
+        except Exception as exc:
+            log(f"image status failed; skipping story rather than posting text-only news ({type(exc).__name__})")
+            return False
+    log(f"skipping story without an image or video; no local media file created; source={story.source}")
+    return False
 
 
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--feeds-file", default=os.getenv("FEEDS_FILE", "feeds.txt"))
+    parser.add_argument("--loop", action="store_true", default=os.getenv("NEWS_LOOP", "false").lower() == "true")
+    parser.add_argument("--interval", type=int, default=int(os.getenv("NEWS_POLL_SECONDS", "60")))
     args = parser.parse_args()
+    if args.loop:
+        next_poll = time.monotonic()
+        while True:
+            try:
+                main_once(args)
+            except Exception as exc:
+                log(f"poll failed; next poll remains scheduled ({type(exc).__name__}: {exc})")
+            next_poll = max(next_poll + max(1, args.interval), time.monotonic())
+            time.sleep(max(0, next_poll - time.monotonic()))
+    return main_once(args)
+
+
+def main_once(args: argparse.Namespace) -> int:
     session = os.getenv("WAHA_SESSION", "default")
-    h = headers()
-    if not args.dry_run:
+    if args.dry_run:
+        h = {}
+    else:
         if os.getenv("WAHA_STATUS_ENABLED", "false").lower() != "true":
             log("publishing disabled; enable only after settings are reviewed")
             return 0
+        h = headers()
         ensure_session(session, h)
-        posted, last_posted = status_history(session, h)
-        # Even priority stories keep a minimum gap so Status does not flood
-        if too_soon(last_posted, "PRIORITY_MIN_INTERVAL_MINUTES"):
-            return 0
     feed_urls = get_feed_urls() if not args.feeds_file else None
     if args.feeds_file and os.path.exists(args.feeds_file):
         with open(args.feeds_file, encoding="utf-8") as file:
@@ -343,28 +913,62 @@ def main() -> int:
         for batch in executor.map(fetch_feed, feed_urls):
             stories.extend(batch)
     unique = {canonical_url(story.link): story for story in stories}
-    stories = list(unique.values())
-    log(f"parsed {len(stories)} fresh stories")
+    now = dt.datetime.now(dt.timezone.utc)
+    stories = []
+    for story in unique.values():
+        if not story.published:
+            continue
+        age_minutes = max(0, (now - story.published).total_seconds() / 60)
+        max_age_minutes = story_age_limit_minutes(story)
+        if age_minutes <= max_age_minutes:
+            stories.append(story)
+    log(f"parsed {len(stories)} eligible stories within priority windows")
     if args.dry_run:
-        for story in sorted(stories, key=story_rank, reverse=True)[:15]:
-            print(json.dumps({"score": story.score, "video": bool(story.video_url), "source": story.source, "title": story.title, "url": story.link}, ensure_ascii=False))
+        for story in sorted(stories, key=lambda item: (story_priority(item), item.score, item.published), reverse=True)[:20]:
+            print(json.dumps({"priority": story_priority(story), "score": story.score, "video": bool(story.video_url), "source": story.source, "title": story.title, "url": story.link, "published": story.published.isoformat()}, ensure_ascii=True))
         return 0
+    state_path = os.getenv("POSTED_URLS_FILE", "/state/posted-urls.json")
+    try:
+        posted, posted_headlines, last_posted = previously_posted(session, h)
+    except Exception as exc:
+        log(f"could not sync with current WhatsApp Status history; skipping this poll to avoid duplicate posts ({type(exc).__name__})")
+        return 0
+    sync_posted_urls(state_path, posted)
+    posted |= load_posted_urls(state_path)
+    posted_headlines |= load_story_fingerprints(state_path)
     if not stories:
         log("no eligible news")
         return 0
     choices = [story for story in stories if canonical_url(story.link) not in posted]
-    if not choices:
-        log("all candidate links already appear in recent Status history")
+    novel = []
+    for story in choices:
+        fingerprint = story_fingerprint(story)
+        if any(headline_similarity(fingerprint, old) >= 0.65 for old in posted_headlines):
+            log(f"suppressing same-news alternate link: source={story.source}; media={'video' if story.video_url else 'image' if story.image_url else 'text'}")
+            continue
+        novel.append(story)
+    if not novel:
+        log("all eligible stories match a posted URL or same-news headline; suppressing duplicates")
         return 0
-    choices.sort(key=story_rank, reverse=True)
-    if not is_priority(choices[0]) and too_soon(last_posted, "MIN_POST_INTERVAL_MINUTES"):
-        log("no priority story; waiting for the regular interval")
+    novel.sort(key=lambda item: (story_priority(item), item.score, item.published), reverse=True)
+    chosen = novel[0]
+    if not is_immediate_story(chosen) and not chosen.source.startswith("x.com/") and not chosen.video_url and chosen.published:
+        age_minutes = (dt.datetime.now(dt.timezone.utc) - chosen.published).total_seconds() / 60
+        normal_delay = 120 if chosen.source.startswith("x.com/") else MAX_RSS_NORMAL_AGE_MINUTES
+        if age_minutes < normal_delay:
+            log(f"normal RSS story queued until it is {normal_delay} minutes old; {normal_delay - age_minutes:.1f} minutes remain")
+            return 0
+    # Immediate, X and video stories may follow 30 minutes after the last post; others wait 2h15m
+    urgent = is_immediate_story(chosen) or chosen.source.startswith("x.com/") or chosen.video_url
+    if too_soon(last_posted, "PRIORITY_MIN_INTERVAL_MINUTES" if urgent else "MIN_POST_INTERVAL_MINUTES"):
         return 0
     recipients = excluded_recipients(session, h)
     if recipients is not None and len(recipients) == 0:
         log("no recipients remain after blocklist")
         return 0
-    post_story(choices[0], session, h, recipients)
+    if post_story(chosen, session, h, recipients):
+        save_posted_url(state_path, chosen.link)
+        save_story_record(state_path, chosen)
     return 0
 
 if __name__ == "__main__":

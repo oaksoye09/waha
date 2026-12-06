@@ -16,6 +16,7 @@ import os
 import threading
 import time
 import urllib.request
+from collections import deque
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 WAHA_URL = os.getenv("WAHA_URL", "http://waha:3000").rstrip("/")
@@ -25,6 +26,12 @@ PORT = int(os.getenv("PORT", "8080"))
 STATUS_CHAT = "status@broadcast"
 
 lock = threading.Lock()
+# Recent deletions, readable at GET /recent with the API key
+recent: deque[dict] = deque(maxlen=50)
+
+
+def note(message_id: str, result: str) -> None:
+    recent.appendleft({"id": message_id, "result": result, "time": time.strftime("%Y-%m-%d %H:%M:%S UTC", time.gmtime())})
 
 
 def log(message: str) -> None:
@@ -74,10 +81,12 @@ def revoke(session: str, message_id: str) -> None:
         try:
             with urllib.request.urlopen(request, timeout=60) as response:
                 log(f"deleted Status {message_id} for everyone (HTTP {response.status})")
+                note(message_id, f"deleted for everyone (HTTP {response.status})")
                 return
         except Exception as exc:
             log(f"delete attempt {attempt} for {message_id} failed: {type(exc).__name__}")
             time.sleep(10 * attempt)
+    note(message_id, "delete failed after 5 attempts")
 
 
 def own_status_revoke(event: dict) -> str | None:
@@ -95,6 +104,17 @@ def own_status_revoke(event: dict) -> str | None:
 
 class Handler(BaseHTTPRequestHandler):
     def do_GET(self) -> None:
+        if self.path.startswith("/recent"):
+            if not API_KEY or not hmac.compare_digest(API_KEY, self.headers.get("X-Api-Key", "")):
+                self.send_response(403)
+                self.end_headers()
+                return
+            body = json.dumps(list(recent), ensure_ascii=False).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.end_headers()
+            self.wfile.write(body)
+            return
         self.send_response(200)
         self.end_headers()
         self.wfile.write(b"ok")
@@ -116,6 +136,7 @@ class Handler(BaseHTTPRequestHandler):
         message_id = own_status_revoke(event)
         if message_id and claim(message_id):
             session = event.get("session") or "default"
+            note(message_id, "deleted on the phone; deleting for everyone")
             log(f"Status {message_id} was deleted on {event.get('me', {}).get('pushName', 'a device')}; deleting it for everyone")
             threading.Thread(target=revoke, args=(session, message_id), daemon=True).start()
 

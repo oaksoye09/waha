@@ -40,7 +40,8 @@ if ! grep -q "^${hook_host} " Caddyfile; then
 fi
 
 docker compose up -d
-docker compose restart caddy
+# Pick up a newer status_revoke_sync.py
+docker compose restart revoker caddy
 
 for i in $(seq 1 18); do
   sleep 10

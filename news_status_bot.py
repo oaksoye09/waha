@@ -125,6 +125,28 @@ def story_priority(story: Story) -> int:
     return 1
 
 
+BREAKING_WORDS = ("son dakika", "cinayet", "öldürüldü", "vurularak öldürüldü", "silahlı saldırı", "patlama", "şehit", "terör saldırısı", "rehine")
+BREAKING_MAX_AGE_MINUTES = int(os.getenv("BREAKING_MAX_AGE_MINUTES", "60"))
+RSS_NORMAL_DELAY_MINUTES = 135
+
+
+def is_breaking(story: Story) -> bool:
+    """Fresh breaking news ("son dakika", killings, attacks, strong earthquakes) skips the post interval."""
+    if not story.published:
+        return False
+    if (dt.datetime.now(dt.timezone.utc) - story.published).total_seconds() / 60 > BREAKING_MAX_AGE_MINUTES:
+        return False
+    text = unicodedata.normalize("NFC", f"{story.title} {story.summary}").casefold()
+    return any(_contains_news_term(text, word) for word in BREAKING_WORDS) or has_major_earthquake(text)
+
+
+def normal_story_too_young(story: Story) -> bool:
+    """Normal RSS stories wait until they are 135 minutes old, as on the laptop bot."""
+    if is_immediate_story(story) or story.source.startswith("x.com/") or story.video_url or not story.published:
+        return False
+    return (dt.datetime.now(dt.timezone.utc) - story.published).total_seconds() / 60 < RSS_NORMAL_DELAY_MINUTES
+
+
 def story_age_limit_minutes(story: Story) -> int:
     if story.source.startswith("x.com/"):
         return MAX_X_AGE_HOURS * 60
@@ -978,24 +1000,28 @@ def main_once(args: argparse.Namespace) -> int:
         log("all eligible stories match a posted URL or same-news headline; suppressing duplicates")
         return 0
     novel.sort(key=lambda item: (story_priority(item), item.score, item.published), reverse=True)
-    chosen = novel[0]
-    if not is_immediate_story(chosen) and not chosen.source.startswith("x.com/") and not chosen.video_url and chosen.published:
-        age_minutes = (dt.datetime.now(dt.timezone.utc) - chosen.published).total_seconds() / 60
-        normal_delay = 120 if chosen.source.startswith("x.com/") else MAX_RSS_NORMAL_AGE_MINUTES
-        if age_minutes < normal_delay:
-            log(f"normal RSS story queued until it is {normal_delay} minutes old; {normal_delay - age_minutes:.1f} minutes remain")
+    # Breaking news goes out right away; everything else waits for the regular interval (2h15m)
+    breaking = [story for story in novel if is_breaking(story)]
+    if breaking:
+        candidates = breaking
+        log(f"{len(breaking)} breaking stories; posting without waiting for the interval")
+    else:
+        if too_soon(last_posted, "MIN_POST_INTERVAL_MINUTES"):
             return 0
-    # Immediate, X and video stories may follow 30 minutes after the last post; others wait 2h15m
-    urgent = is_immediate_story(chosen) or chosen.source.startswith("x.com/") or chosen.video_url
-    if too_soon(last_posted, "PRIORITY_MIN_INTERVAL_MINUTES" if urgent else "MIN_POST_INTERVAL_MINUTES"):
-        return 0
+        candidates = [story for story in novel if not normal_story_too_young(story)]
+        if not candidates:
+            log("only young normal RSS stories remain; waiting until they are older")
+            return 0
     recipients = excluded_recipients(session, h)
     if recipients is not None and len(recipients) == 0:
         log("no recipients remain after blocklist")
         return 0
-    if post_story(chosen, session, h, recipients):
-        save_posted_url(state_path, chosen.link)
-        save_story_record(state_path, chosen)
+    # A story may lack usable media; try the next best few instead of skipping the whole run
+    for chosen in candidates[:5]:
+        if post_story(chosen, session, h, recipients):
+            save_posted_url(state_path, chosen.link)
+            save_story_record(state_path, chosen)
+            break
     return 0
 
 if __name__ == "__main__":

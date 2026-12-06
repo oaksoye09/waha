@@ -257,6 +257,9 @@ def fetch_x_profile(profile_url: str, source: str) -> list[Story]:
             continue
         if is_gusholder_roundup(body):
             continue
+        # X flags posts with adult or sensitive media
+        if re.search(r'possibly_sensitive[\\]*":\s*true', block) or is_adult(body):
+            continue
         canonical = f"https://x.com/{handle}/status/{status_id}"
         links = re.findall(r'https?://t\.co/[A-Za-z0-9]+', body)
         expanded = re.findall(r'"expanded_url":"(https?://[^"\\]+)"', chunk)
@@ -429,6 +432,18 @@ CLICKBAIT_PATTERNS = re.compile(
 )
 
 
+# Many people watch the Status, so sexual or nude content is never posted
+ADULT_PATTERNS = re.compile(
+    r"\+18|18\+|\bnsfw\b|\bseks(?!en)|sex\b|sexy|porno|porn\b|erotik|müstehcen|çıplak|cinsel|onlyfans|striptiz|"
+    r"iç çamaşır|bikini|mayolu|frikik|dekolte|göğüs dekolte|tecavüz|istismar|taciz|fuhuş|eskort|genelev|"
+    r"öpüşme|sevişme|yatak sahnesi|cinsel içerik|uygunsuz görüntü|skandal görüntü|nude|naked|topless"
+)
+
+
+def is_adult(text: str) -> bool:
+    return bool(ADULT_PATTERNS.search(unicodedata.normalize("NFC", text).casefold()))
+
+
 def is_clickbait(title: str) -> bool:
     folded = title.casefold()
     # Two or more questions in one title is the usual shape of these pages
@@ -441,6 +456,8 @@ def make_story(entry: dict, source: str) -> Story | None:
     if not title or not link:
         return None
     if is_clickbait(title):
+        return None
+    if is_adult(f"{title} {entry.get('summary', entry.get('description', ''))}"):
         return None
     summary = html.unescape(re.sub(r"<[^>]*>", " ", str(entry.get("summary", entry.get("description", "")))))
     text = unicodedata.normalize("NFC", f"{title} {summary}").casefold()

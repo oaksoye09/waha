@@ -1,0 +1,29 @@
+name: Check Status blocklist
+
+on:
+  workflow_dispatch:
+    inputs:
+      number:
+        description: 'Phone number to look for, digits only (e.g. 905xxxxxxxxx)'
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    if: github.repository == 'oaksoye09/waha'
+    runs-on: ubuntu-latest
+    env:
+      BLOCKLIST: ${{ secrets.WAHA_STATUS_BLOCKLIST }},${{ secrets.WAHA_STATUS_BLOCKLIST_EXTRA }}
+      NUMBER: ${{ inputs.number }}
+    steps:
+      - name: Look up the number without printing the list
+        run: |
+          python3 - <<'PY'
+          import os, re
+          blocked = {re.sub(r"\D", "", x) for x in re.split(r"[,;\n]+", os.environ["BLOCKLIST"]) if re.sub(r"\D", "", x)}
+          number = re.sub(r"\D", "", os.environ["NUMBER"])
+          print(f"blocklist has {len(blocked)} numbers")
+          print("FOUND" if number in blocked else "MISSING")
+          PY

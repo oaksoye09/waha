@@ -279,6 +279,12 @@ def fetch_x_profile(profile_url: str, source: str) -> list[Story]:
         seen_ids.add(status_id)
         chunk = block
         body = _x_json_unescape(text_match.group(1)).strip()
+        # Long posts (over 280 characters): full_text is cut short; the whole text is in note_tweet
+        note_match = re.search(r'NoteTweet[\\]*".{0,1500}?[\\]*"text[\\]*":[\\]*"((?:\\\\.|[^"\\\\])*)', block, re.DOTALL)
+        if note_match:
+            note_text = _x_json_unescape(note_match.group(1)).strip()
+            if len(note_text) > len(re.sub(r"\s*https?://t\.co/\S+\s*$", "", body)):
+                body = note_text
         body = re.sub(r"(?:\\\\[nrt])+$", "", body).rstrip()
         if not body or "\ufffd" in body or body.endswith("\\\\"):
             continue

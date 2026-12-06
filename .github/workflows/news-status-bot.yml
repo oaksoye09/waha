@@ -9,7 +9,7 @@ on:
       dry_run:
         description: 'Only list candidate stories; do not post'
         type: boolean
-        default: true
+        default: false
 
 permissions:
   contents: read

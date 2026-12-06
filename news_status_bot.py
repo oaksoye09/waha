@@ -257,9 +257,16 @@ def fetch_x_profile(profile_url: str, source: str) -> list[Story]:
             continue
         if is_gusholder_roundup(body):
             continue
-        # X flags posts with adult or sensitive media
-        if re.search(r'possibly_sensitive[\\]*":\s*true', block) or is_adult(body):
+        # X flags adult and violent media alike; violent news (cinayet, saldırı...) is still allowed,
+        # but a flagged post is skipped when X marks it adult or the text has no crime words
+        if is_adult(body):
             continue
+        if re.search(r'adult_content[\\]*":\s*true', block):
+            continue
+        if re.search(r'possibly_sensitive[\\]*":\s*true', block):
+            folded = unicodedata.normalize("NFC", body).casefold()
+            if not any(_contains_news_term(folded, word) for word in URGENT_WORDS + ("saldırı", "vuruldu", "kavga", "kaza", "savaş", "patlama")):
+                continue
         canonical = f"https://x.com/{handle}/status/{status_id}"
         links = re.findall(r'https?://t\.co/[A-Za-z0-9]+', body)
         expanded = re.findall(r'"expanded_url":"(https?://[^"\\]+)"', chunk)

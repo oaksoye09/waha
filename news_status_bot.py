@@ -102,6 +102,7 @@ CLICKBAIT_PATTERNS = re.compile(
     r"deprem mi oldu|az önce deprem|son depremler|nerede oldu|kaç şiddetinde"
     r"|ne zaman|saat kaçta|hangi kanalda|canlı izle|şifresiz izle|nasıl yapılır|kimdir|nedir|ne demek"
     r"|namaz vakti|ezan vakti|hava durumu|altın fiyatları|döviz kuru|dolar kuru|euro kuru|burç yorumları|bugün hangi gün"
+    r"|tatil mi|okullar tatil|resmi tatil|kar tatili"
 )
 
 
@@ -199,15 +200,20 @@ def status_history(session: str, h: dict[str, str]) -> tuple[set[str], int | Non
     return seen, last_posted
 
 
+def is_from_x(story: Story) -> bool:
+    host = (urlparse(story.link).hostname or "").lower()
+    return host in {"x.com", "www.x.com", "twitter.com", "www.twitter.com", "mobile.twitter.com"}
+
+
 def is_priority(story: Story) -> bool:
-    """Video and breaking ("son dakika") stories may skip the regular interval."""
-    return story.video_url is not None or "son dakika" in story.title.casefold()
+    """Video, X (Twitter) and breaking ("son dakika") stories may skip the regular interval."""
+    return story.video_url is not None or is_from_x(story) or "son dakika" in story.title.casefold()
 
 
 def story_rank(story: Story) -> tuple:
-    """Video stories first, then other priority stories, then by score and recency."""
+    """Video stories first, then X posts, then other priority stories, then by score and recency."""
     published = story.published or dt.datetime.min.replace(tzinfo=dt.timezone.utc)
-    return (story.video_url is not None, is_priority(story), story.score, published)
+    return (story.video_url is not None, is_from_x(story), is_priority(story), story.score, published)
 
 
 def too_soon(last_posted: int | None, env_name: str) -> bool:

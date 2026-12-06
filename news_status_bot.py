@@ -164,18 +164,42 @@ def ensure_session(session: str, h: dict[str, str]) -> None:
         raise RuntimeError("Configured WAHA session is not using GOWS")
 
 
-def previously_posted(session: str, h: dict[str, str]) -> set[str]:
+def status_history(session: str, h: dict[str, str]) -> tuple[set[str], int | None]:
+    """Return links already posted to Status and the time of the newest own post."""
     response = requests.get(f"{WAHA_URL}/api/{session}/chats/status%40broadcast/messages?limit=100&downloadMedia=false", headers=h, timeout=30)
     response.raise_for_status()
     data = response.json()
     messages = data if isinstance(data, list) else data.get("messages", [])
     seen = set()
+    last_posted = None
     for item in messages:
         if item.get("fromMe"):
             body = item.get("body", "") or ""
             for link in re.findall(r"https?://[^\s<>]+", body):
                 seen.add(canonical_url(link.rstrip(".,)")))
-    return seen
+            timestamp = int(item.get("timestamp") or 0)
+            if timestamp and (last_posted is None or timestamp > last_posted):
+                last_posted = timestamp
+    return seen, last_posted
+
+
+def story_rank(story: Story) -> tuple:
+    """Video stories first, then by score, then newest."""
+    published = story.published or dt.datetime.min.replace(tzinfo=dt.timezone.utc)
+    return (story.video_url is not None, story.score, published)
+
+
+def too_soon(last_posted: int | None) -> bool:
+    interval = float(os.getenv("MIN_POST_INTERVAL_MINUTES", "0"))
+    if interval <= 0 or last_posted is None or os.getenv("IGNORE_POST_INTERVAL", "false").lower() == "true":
+        return False
+    # Runs start every 15 minutes and are often a few minutes late, so allow some slack
+    slack = float(os.getenv("POST_INTERVAL_SLACK_MINUTES", "7"))
+    elapsed = (time.time() - last_posted) / 60
+    if elapsed < interval - slack:
+        log(f"last post was {elapsed:.0f} min ago; waiting for {interval:.0f} min between posts")
+        return True
+    return False
 
 
 def excluded_recipients(session: str, h: dict[str, str]) -> list[str] | None:
@@ -246,6 +270,9 @@ def main() -> int:
             log("publishing disabled; enable only after settings are reviewed")
             return 0
         ensure_session(session, h)
+        posted, last_posted = status_history(session, h)
+        if too_soon(last_posted):
+            return 0
     feed_urls = get_feed_urls() if not args.feeds_file else None
     if args.feeds_file and os.path.exists(args.feeds_file):
         with open(args.feeds_file, encoding="utf-8") as file:
@@ -262,18 +289,17 @@ def main() -> int:
     stories = list(unique.values())
     log(f"parsed {len(stories)} fresh stories")
     if args.dry_run:
-        for story in sorted(stories, key=lambda item: item.score, reverse=True)[:15]:
+        for story in sorted(stories, key=story_rank, reverse=True)[:15]:
             print(json.dumps({"score": story.score, "video": bool(story.video_url), "source": story.source, "title": story.title, "url": story.link}, ensure_ascii=False))
         return 0
     if not stories:
         log("no eligible news")
         return 0
-    posted = previously_posted(session, h)
     choices = [story for story in stories if canonical_url(story.link) not in posted]
     if not choices:
         log("all candidate links already appear in recent Status history")
         return 0
-    choices.sort(key=lambda item: (item.score, item.published or dt.datetime.min.replace(tzinfo=dt.timezone.utc)), reverse=True)
+    choices.sort(key=story_rank, reverse=True)
     recipients = excluded_recipients(session, h)
     if recipients is not None and len(recipients) == 0:
         log("no recipients remain after blocklist")

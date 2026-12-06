@@ -907,6 +907,18 @@ BOT_ORDER = ("pc", "oracle", "fly")
 BEAT_TIMEOUT_MINUTES = {"pc": 5, "oracle": 25, "fly": 5}
 # Without the coordinator, a standby bot posts only when nobody has posted for this long
 FALLBACK_QUIET_MINUTES = 60
+# When the Oracle server is down altogether, the GitHub bot cannot post either (it posts
+# through Oracle's WAHA), so Fly takes over once nobody has posted for this long
+ORACLE_DOWN_QUIET_MINUTES = 10
+
+
+def oracle_server_down() -> bool:
+    """True when the Oracle server does not answer at all (not merely an older coordinator)."""
+    try:
+        response = requests.get(f"{COORDINATOR_URL}/", timeout=15)
+        return response.status_code >= 500
+    except Exception:
+        return True
 
 
 def _coordinator(path: str, body: dict | None = None) -> tuple[int, dict] | None:
@@ -934,10 +946,19 @@ def my_turn(last_posted: float | None) -> bool:
     if reply is None:
         if BOT_ROLE == BOT_ORDER[0]:
             return True
-        quiet = last_posted is None or (time.time() - last_posted) / 60 >= FALLBACK_QUIET_MINUTES
-        if not quiet:
-            log(f"coordinator unreachable; the {BOT_ROLE} bot stands by while Statuses are being posted")
-        return quiet
+        minutes_quiet = float("inf") if last_posted is None else (time.time() - last_posted) / 60
+        if oracle_server_down():
+            # Oracle is down: its bot cannot post, so Fly takes over (after the PC, if it is posting)
+            if BOT_ROLE == "fly" and minutes_quiet >= ORACLE_DOWN_QUIET_MINUTES:
+                log(f"Oracle server unreachable and no Status for {minutes_quiet:.0f} min; the fly bot takes over")
+                return True
+            log(f"Oracle server unreachable; the {BOT_ROLE} bot stands by")
+            return False
+        # Oracle answers but has no coordinator yet: post only after a long quiet spell
+        if minutes_quiet < FALLBACK_QUIET_MINUTES:
+            log(f"coordinator not available on Oracle yet; the {BOT_ROLE} bot stands by while Statuses are being posted")
+            return False
+        return True
     beats = reply[1].get("beats") or {}
     now = float(reply[1].get("now") or time.time())
     for role in BOT_ORDER[:BOT_ORDER.index(BOT_ROLE)]:

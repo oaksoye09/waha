@@ -443,6 +443,46 @@ def download_image_bytes(image_url: str, max_bytes: int = 12 * 1024 * 1024) -> t
         response.close()
 
 
+def image_quality_score(image_url: str) -> float:
+    """Higher for larger, less compressed images; 0 when the image cannot be used."""
+    try:
+        data, _ = download_image_bytes(image_url)
+    except Exception:
+        return 0.0
+    try:
+        from io import BytesIO
+        from PIL import Image
+        with Image.open(BytesIO(data)) as image:
+            width, height = image.size
+    except Exception:
+        return float(len(data)) / 1_000_000  # Pillow missing or unreadable: file size only
+    if width < 300 or height < 200:
+        return 0.1
+    pixels = width * height
+    score = min(pixels, 2_500_000)
+    # Bytes per pixel: heavily compressed (blocky, blurry) images score lower
+    detail = min((len(data) / pixels) / 0.25, 1.0)
+    score *= 0.5 + detail / 2
+    ratio = width / height
+    if ratio > 3 or ratio < 0.33:  # banners and strips
+        score *= 0.3
+    return score
+
+
+def best_image_story(lead: Story, pool: list[Story]) -> Story:
+    """Among stories about the same event as `lead`, the one with the best image."""
+    if lead.video_url or not lead.image_url:
+        return lead
+    group = [lead] + [story for story in pool if story is not lead and story.image_url and not story.video_url and same_event(lead.title, story.title)]
+    if len(group) == 1:
+        return lead
+    scored = [(image_quality_score(story.image_url), story) for story in group[:6]]
+    best_score, best = max(scored, key=lambda pair: (pair[0], pair[1].score))
+    if best is not lead:
+        log(f"same event from {len(group)} outlets; using the best image: source={best.source} (image score {best_score:.0f})")
+    return best
+
+
 def find_image_from_x_tweet(tweet_block: str, tweet_url: str) -> str | None:
     candidates = re.findall(r"(?:media_url_https|media_url)[\\]*\":[\\]*\"(https?://[^\"\\]+)\"", tweet_block)
     for candidate in candidates:
@@ -1200,6 +1240,10 @@ def main_once(args: argparse.Namespace) -> int:
         # without media gets a news card (breaking news: a text Status if the
         # card cannot be made)
         with_media = [story for story in batch if story.video_url or story.image_url]
+        if with_media:
+            # When several outlets cover the same event, post only the one with the best image
+            best = best_image_story(with_media[0], novel)
+            with_media = [best] + [story for story in with_media if story is not best and not same_event(best.title, story.title)]
         without_media = [story for story in batch if not (story.video_url or story.image_url) and (not is_breaking(story) or text_ok)]
         attempts = [(story, False) for story in with_media] + [(story, True) for story in without_media[:1]]
         for chosen, card in attempts:

@@ -1,0 +1,53 @@
+# WAHA on Fly.io using the official prebuilt image (no build).
+# App, volume (waha_sessions, fra) and secrets already exist; to redeploy: fly deploy
+# Secrets: WAHA_API_KEY, WAHA_DASHBOARD_PASSWORD, WHATSAPP_SWAGGER_PASSWORD
+
+app = "waha-bvu8zw"
+primary_region = "fra"
+
+[build]
+  image = "devlikeapro/waha:latest"
+
+[env]
+  WHATSAPP_DEFAULT_ENGINE = "GOWS"
+  WHATSAPP_API_KEY_EXCLUDE_PATH = "ping,health"
+  WHATSAPP_START_SESSION = "default"
+  WAHA_BASE_URL = "https://waha-bvu8zw.fly.dev"
+  WAHA_NAMESPACE = "all"
+  WAHA_DASHBOARD_ENABLED = "True"
+  WAHA_DASHBOARD_USERNAME = "admin"
+  WHATSAPP_SWAGGER_ENABLED = "True"
+  WHATSAPP_SWAGGER_USERNAME = "admin"
+  WAHA_LOG_FORMAT = "JSON"
+  WAHA_LOG_LEVEL = "info"
+  WAHA_PRINT_QR = "False"
+  WAHA_MEDIA_STORAGE = "LOCAL"
+  # Media is short-lived and kept off the volume
+  WHATSAPP_FILES_FOLDER = "/tmp/media"
+  WHATSAPP_FILES_LIFETIME = "180"
+  TZ = "Europe/Istanbul"
+
+# WhatsApp session data survives restarts and deploys
+[mounts]
+  source = "waha_sessions"
+  destination = "/app/.sessions"
+
+[http_service]
+  internal_port = 3000
+  force_https = true
+  # The WhatsApp session must stay connected, so never stop the machine
+  auto_stop_machines = "off"
+  auto_start_machines = true
+  min_machines_running = 1
+
+  [[http_service.checks]]
+    method = "GET"
+    path = "/ping"
+    interval = "30s"
+    timeout = "5s"
+    grace_period = "60s"
+
+# GOWS needs far less, but 1 GB leaves room to switch to WEBJS
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "1gb"

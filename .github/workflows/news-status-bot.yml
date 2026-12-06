@@ -1,0 +1,56 @@
+name: News status bot
+
+on:
+  schedule:
+    # Every hour at minute 23
+    - cron: '23 * * * *'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Only list candidate stories; do not post'
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: news-status-bot
+  cancel-in-progress: false
+
+jobs:
+  post:
+    if: github.repository == 'oaksoye09/waha'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      WAHA_URL: ${{ vars.WAHA_URL || 'https://waha-bvu8zw.fly.dev' }}
+      WAHA_SESSION: ${{ vars.WAHA_SESSION || 'default' }}
+      # Publishing stays off until the repository variable is set to "true"
+      WAHA_STATUS_ENABLED: ${{ vars.WAHA_STATUS_ENABLED || 'false' }}
+      RSSHUB_URL: ${{ vars.RSSHUB_URL || 'https://rsshub.app' }}
+      MAX_STORY_AGE_HOURS: ${{ vars.MAX_STORY_AGE_HOURS || '36' }}
+      FEEDS_FILE: feeds.txt
+      WAHA_API_KEY: ${{ secrets.WAHA_API_KEY }}
+      WAHA_STATUS_BLOCKLIST: ${{ secrets.WAHA_STATUS_BLOCKLIST }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: requirements-news.txt
+
+      - name: Install dependencies
+        run: pip install -r requirements-news.txt
+
+      - name: Run bot
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.dry_run }}" = "true" ]; then
+            python news_status_bot.py --dry-run
+          else
+            python news_status_bot.py
+          fi

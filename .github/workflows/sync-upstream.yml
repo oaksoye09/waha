@@ -1,0 +1,39 @@
+name: Sync fork with upstream
+
+on:
+  schedule:
+    # Every day at 03:17 UTC (06:17 Istanbul)
+    - cron: '17 3 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    if: github.repository == 'oaksoye09/waha'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout core
+        uses: actions/checkout@v4
+        with:
+          ref: core
+          fetch-depth: 0
+          # Built-in token can't push upstream changes under .github/workflows;
+          # set SYNC_TOKEN (PAT with "repo" + "workflow" scopes) to allow that
+          token: ${{ secrets.SYNC_TOKEN || github.token }}
+
+      - name: Merge devlikeapro/waha core, keeping fork commits
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git remote add upstream https://github.com/devlikeapro/waha.git
+          git fetch upstream core
+          if git merge-base --is-ancestor upstream/core HEAD; then
+            echo "Already up to date with upstream"
+            exit 0
+          fi
+          # Stops with an error on conflicts; nothing is pushed then
+          git merge --no-edit upstream/core
+          git push origin HEAD:core

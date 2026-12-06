@@ -1,0 +1,89 @@
+name: Update WAHA (Fly.io, then Render)
+
+on:
+  schedule:
+    # Every day at 00:47 UTC (03:47 Istanbul), when a short reconnect hurts least
+    - cron: '47 0 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fly-update-waha
+  cancel-in-progress: false
+
+jobs:
+  update:
+    if: github.repository == 'oaksoye09/waha'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      FLY_APP: waha-bvu8zw
+      FLY_MACHINE: 83dd020a1dd098
+      IMAGE_REPO: devlikeapro/waha
+      IMAGE_TAG: latest
+      FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+      # Optional: Render deploy hook URL (Render > waha > Settings > Deploy Hook)
+      RENDER_DEPLOY_HOOK: ${{ secrets.RENDER_DEPLOY_HOOK }}
+    steps:
+      - name: Update the machine when a new image is published
+        shell: bash
+        run: |
+          set -euo pipefail
+          api="https://api.machines.dev/v1/apps/${FLY_APP}/machines/${FLY_MACHINE}"
+          # Org tokens already start with "FlyV1 "; personal tokens need "Bearer "
+          case "${FLY_API_TOKEN}" in
+            "FlyV1 "*) auth="Authorization: ${FLY_API_TOKEN}" ;;
+            *) auth="Authorization: Bearer ${FLY_API_TOKEN}" ;;
+          esac
+          fly() { curl -fsS -m 120 -H "${auth}" -H 'Content-Type: application/json' "$@"; }
+
+          latest=$(curl -fsS -m 30 "https://hub.docker.com/v2/repositories/${IMAGE_REPO}/tags/${IMAGE_TAG}" \
+            | jq -r '.images[] | select(.os == "linux" and .architecture == "amd64") | .digest')
+          fly "${api}" > machine.json
+          current=$(jq -r '.image_ref.digest' machine.json)
+          echo "Docker Hub ${IMAGE_REPO}:${IMAGE_TAG} = ${latest}"
+          echo "Fly machine                = ${current}"
+          if [ -z "${latest}" ] || [ "${latest}" = "null" ]; then
+            echo "::error::Could not read the image digest from Docker Hub"; exit 1
+          fi
+          if [ "${latest}" = "${current}" ]; then
+            echo "Already running the latest image"; exit 0
+          fi
+
+          update() {
+            since=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+            jq --arg image "$1" '{region: .region, config: (.config | .image = $image)}' machine.json > update.json
+            fly -X POST "${api}" -d @update.json > /dev/null
+            fly "${api}/wait?state=started&timeout=60" > /dev/null
+          }
+          healthy() {
+            # Give WAHA time to boot, then require a passing /ping check
+            for _ in $(seq 1 12); do
+              sleep 15
+              # Only count check results reported after the update started
+              status=$(fly "${api}" | jq -r --arg since "${since}" '[.checks[]? | select(.updated_at >= $since) | .status] | if length == 0 then "pending" elif all(. == "passing") then "passing" else "failing" end')
+              echo "health: ${status}"
+              [ "${status}" = "passing" ] && return 0
+            done
+            return 1
+          }
+
+          echo "Updating to ${latest}"
+          update "${IMAGE_REPO}@${latest}"
+          if healthy; then
+            echo "Updated Fly to ${latest}"
+            # Fly passed its health check, so roll the same release out to Render
+            if [ -n "${RENDER_DEPLOY_HOOK:-}" ]; then
+              curl -fsS -m 60 -X POST "${RENDER_DEPLOY_HOOK}" > /dev/null
+              echo "Triggered a Render deploy; it pulls ${IMAGE_REPO}:${IMAGE_TAG} fresh"
+            else
+              echo "RENDER_DEPLOY_HOOK is not set; skipping Render"
+            fi
+          else
+            echo "::error::New image failed its health check; rolling back to ${current}"
+            update "${IMAGE_REPO}@${current}"
+            healthy || echo "::error::Rollback did not pass its health check either"
+            exit 1
+          fi

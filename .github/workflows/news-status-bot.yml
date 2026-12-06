@@ -37,7 +37,8 @@ jobs:
       IGNORE_POST_INTERVAL: ${{ github.event_name == 'workflow_dispatch' }}
       FEEDS_FILE: feeds.txt
       WAHA_API_KEY: ${{ secrets.WAHA_API_KEY }}
-      WAHA_STATUS_BLOCKLIST: ${{ secrets.WAHA_STATUS_BLOCKLIST }}
+      # The main list plus WAHA_STATUS_BLOCKLIST_EXTRA, so numbers can be added without retyping the list
+      WAHA_STATUS_BLOCKLIST: ${{ secrets.WAHA_STATUS_BLOCKLIST }},${{ secrets.WAHA_STATUS_BLOCKLIST_EXTRA }}
     steps:
       - name: Checkout
         uses: actions/checkout@v5

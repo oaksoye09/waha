@@ -224,7 +224,8 @@ def too_soon(last_posted: int | None, env_name: str) -> bool:
 
 
 def excluded_recipients(session: str, h: dict[str, str]) -> list[str] | None:
-    blocked = {re.sub(r"\D", "", x) for x in os.getenv("WAHA_STATUS_BLOCKLIST", "").split(",") if re.sub(r"\D", "", x)}
+    # Numbers may be separated by commas, semicolons or new lines
+    blocked = {re.sub(r"\D", "", x) for x in re.split(r"[,;\n]+", os.getenv("WAHA_STATUS_BLOCKLIST", "")) if re.sub(r"\D", "", x)}
     if not blocked:
         return None
     contacts = []

@@ -97,10 +97,26 @@ def find_video(entry: dict) -> str | None:
     return None
 
 
+# Evergreen SEO pages ("deprem mi oldu?", "maç hangi kanalda?") that sites republish daily
+CLICKBAIT_PATTERNS = re.compile(
+    r"deprem mi oldu|az önce deprem|son depremler|nerede oldu|kaç şiddetinde"
+    r"|ne zaman|saat kaçta|hangi kanalda|canlı izle|şifresiz izle|nasıl yapılır|kimdir|nedir|ne demek"
+    r"|namaz vakti|ezan vakti|hava durumu|altın fiyatları|döviz kuru|dolar kuru|euro kuru|burç yorumları|bugün hangi gün"
+)
+
+
+def is_clickbait(title: str) -> bool:
+    folded = title.casefold()
+    # Two or more questions in one title is the usual shape of these pages
+    return bool(CLICKBAIT_PATTERNS.search(folded)) or folded.count("?") >= 2
+
+
 def make_story(entry: dict, source: str) -> Story | None:
     title = html.unescape(re.sub(r"<[^>]*>", " ", str(entry.get("title", "")))).strip()
     link = str(entry.get("link", "")).strip()
     if not title or not link:
+        return None
+    if is_clickbait(title):
         return None
     summary = html.unescape(re.sub(r"<[^>]*>", " ", str(entry.get("summary", entry.get("description", "")))))
     text = f"{title} {summary}".casefold()

@@ -420,6 +420,37 @@ def find_image(entry: dict) -> str | None:
     return None
 
 
+def page_image(article_url: str) -> str | None:
+    """The article page's own share photo (og:image / twitter:image), for feeds that send no image."""
+    try:
+        response = requests.get(article_url, headers={"User-Agent": "Mozilla/5.0 (compatible; WahaNewsStatusBot/1.0)"}, timeout=(10, 20), stream=True)
+        try:
+            response.raise_for_status()
+            if "html" not in response.headers.get("Content-Type", "text/html").lower():
+                return None
+            head = b""
+            for chunk in response.iter_content(64 * 1024):
+                head += chunk
+                if len(head) >= 600 * 1024 or b"</head>" in head.lower():
+                    break
+        finally:
+            response.close()
+    except Exception:
+        return None
+    text = head.decode("utf-8", errors="ignore")
+    for meta in re.findall(r"<meta\b[^>]*>", text, re.IGNORECASE):
+        if not re.search(r"""(?:property|name)\s*=\s*["'](?:og:image(?::secure_url)?|twitter:image(?::src)?)["']""", meta, re.IGNORECASE):
+            continue
+        found = re.search(r"""content\s*=\s*["']([^"']+)["']""", meta, re.IGNORECASE)
+        if not found:
+            continue
+        url = urljoin(article_url, html.unescape(found.group(1).strip()))
+        # Site logos and placeholders are not news photos
+        if urlparse(url).scheme in {"http", "https"} and not re.search(r"logo|default|placeholder|noimage|no-image", url, re.IGNORECASE):
+            return url
+    return None
+
+
 def download_image_bytes(image_url: str, max_bytes: int = 12 * 1024 * 1024) -> tuple[bytes, str]:
     response = requests.get(image_url, headers={"User-Agent": USER_AGENT}, timeout=(15, 45), stream=True)
     try:
@@ -700,117 +731,104 @@ def same_event(left_title: str, right_title: str) -> bool:
     if not left or not right:
         return False
     shared = len(left & right)
-    return shared >= 3 and shared / min(len(left), len(right)) >= 0.5
+    return shared >= 3 and shared / min(len(left), len(right)) >= 0.4
 
 
-def load_posted_urls(path: str) -> set[str]:
+# Posted-story state, one record per URL: {"timestamp": ISO time, "fingerprint": ..., "title": ...}.
+# It remembers what was posted for 30 days even when a Status is deleted on the phone.
+# Older files stored a bare timestamp string per URL; those are read as records too.
+STATE_DAYS = 30
+
+
+def _read_state(path: str) -> dict[str, dict]:
     try:
         with open(path, encoding="utf-8") as file:
-            entries = json.load(file)
-        if not isinstance(entries, dict):
-            return set()
-        cutoff = dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=30)
-        return {canonical_url(url) for url, stamp in entries.items() if dt.datetime.fromisoformat(stamp) >= cutoff}
-    except (OSError, ValueError, TypeError, AttributeError):
-        return set()
-
-
-def load_story_fingerprints(path: str) -> set[str]:
-    try:
-        with open(path, encoding="utf-8") as file:
-            entries = json.load(file)
-        cutoff = dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=30)
-        return {value["fingerprint"] for value in entries.values() if isinstance(value, dict) and dt.datetime.fromisoformat(value["timestamp"]) >= cutoff and value.get("fingerprint")}
-    except (OSError, ValueError, TypeError, AttributeError, KeyError):
-        return set()
-
-
-def save_story_record(path: str, story: Story) -> None:
-    if not path:
-        return
-    records = {}
-    try:
-        with open(path, encoding="utf-8") as file:
-            previous = json.load(file)
-        if isinstance(previous, dict):
-            records = previous
+            raw = json.load(file)
     except (OSError, ValueError, TypeError):
-        pass
-    cutoff = dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=30)
-    retained = {}
-    for key, value in records.items():
+        return {}
+    if not isinstance(raw, dict):
+        return {}
+    cutoff = dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=STATE_DAYS)
+    records: dict[str, dict] = {}
+    for url, value in raw.items():
+        record = {"timestamp": value} if isinstance(value, str) else value if isinstance(value, dict) else None
         try:
-            if dt.datetime.fromisoformat(value["timestamp"]) >= cutoff:
-                retained[key] = value
+            stamp = dt.datetime.fromisoformat(record["timestamp"])
+            if stamp.tzinfo is None:
+                stamp = stamp.replace(tzinfo=dt.timezone.utc)
         except (TypeError, ValueError, KeyError):
             continue
-    retained[canonical_url(story.link)] = {"timestamp": dt.datetime.now(dt.timezone.utc).isoformat(), "fingerprint": story_fingerprint(story)}
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    temporary = path + ".tmp"
-    with open(temporary, "w", encoding="utf-8") as file:
-        json.dump(retained, file, ensure_ascii=False)
-    os.replace(temporary, path)
+        if stamp >= cutoff:
+            key = canonical_url(url)
+            merged = {**records.get(key, {}), **{k: v for k, v in record.items() if v}}
+            records[key] = merged
+    return records
 
 
-def save_posted_url(path: str, url: str) -> None:
+def _write_state(path: str, records: dict[str, dict]) -> None:
     if not path:
         return
-    entries: dict[str, str] = {}
-    try:
-        with open(path, encoding="utf-8") as file:
-            old = json.load(file)
-        if isinstance(old, dict):
-            entries = old
-    except (OSError, ValueError, TypeError):
-        pass
-    cutoff = dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=30)
-    retained = {}
-    for key, stamp in entries.items():
-        try:
-            if dt.datetime.fromisoformat(stamp) >= cutoff:
-                retained[canonical_url(key)] = stamp
-        except (TypeError, ValueError):
-            continue
-    retained[canonical_url(url)] = dt.datetime.now(dt.timezone.utc).isoformat()
     directory = os.path.dirname(path)
     if directory:
         os.makedirs(directory, exist_ok=True)
     temporary = path + ".tmp"
     with open(temporary, "w", encoding="utf-8") as file:
-        json.dump(retained, file, ensure_ascii=False)
+        json.dump(records, file, ensure_ascii=False)
     os.replace(temporary, path)
+
+
+def load_posted_urls(path: str) -> set[str]:
+    return set(_read_state(path))
+
+
+def load_story_fingerprints(path: str) -> set[str]:
+    return {record["fingerprint"] for record in _read_state(path).values() if record.get("fingerprint")}
+
+
+def load_recent_titles(path: str, hours: int = 24) -> list[str]:
+    """Titles this bot posted in the last `hours`, including Statuses deleted since."""
+    cutoff = dt.datetime.now(dt.timezone.utc) - dt.timedelta(hours=hours)
+    titles = []
+    for record in _read_state(path).values():
+        try:
+            stamp = dt.datetime.fromisoformat(record.get("posted_at") or "")
+        except ValueError:
+            continue
+        if stamp.tzinfo is None:
+            stamp = stamp.replace(tzinfo=dt.timezone.utc)
+        if record.get("title") and stamp >= cutoff:
+            titles.append(record["title"])
+    return titles
+
+
+def save_story_record(path: str, story: Story) -> None:
+    if not path:
+        return
+    records = _read_state(path)
+    now = dt.datetime.now(dt.timezone.utc).isoformat()
+    records[canonical_url(story.link)] = {"timestamp": now, "posted_at": now, "fingerprint": story_fingerprint(story), "title": story.title}
+    _write_state(path, records)
+
+
+def save_posted_url(path: str, url: str) -> None:
+    if not path:
+        return
+    records = _read_state(path)
+    key = canonical_url(url)
+    records[key] = {**records.get(key, {}), "timestamp": dt.datetime.now(dt.timezone.utc).isoformat()}
+    _write_state(path, records)
 
 
 def sync_posted_urls(path: str, observed_urls: set[str]) -> None:
     """Merge current WhatsApp Status URLs into persistent state; preserve recent offline records."""
     if not path:
         return
-    entries: dict[str, str] = {}
-    try:
-        with open(path, encoding="utf-8") as file:
-            old = json.load(file)
-        if isinstance(old, dict):
-            entries = old
-    except (OSError, ValueError, TypeError):
-        pass
-    cutoff = dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=30)
-    merged = {}
-    for url, stamp in entries.items():
-        try:
-            if dt.datetime.fromisoformat(stamp) >= cutoff:
-                merged[canonical_url(url)] = stamp
-        except (TypeError, ValueError):
-            continue
-    current_time = dt.datetime.now(dt.timezone.utc).isoformat()
+    records = _read_state(path)
+    now = dt.datetime.now(dt.timezone.utc).isoformat()
     for url in observed_urls:
-        merged[canonical_url(url)] = current_time
-    directory = os.path.dirname(path)
-    if directory:
-        os.makedirs(directory, exist_ok=True)
-    temporary = path + ".tmp"
-    with open(temporary, "w", encoding="utf-8") as file:
-        json.dump(merged, file, ensure_ascii=False)
-    os.replace(temporary, path)
+        key = canonical_url(url)
+        records[key] = {**records.get(key, {}), "timestamp": now}
+    _write_state(path, records)
 
 
 def previously_posted(session: str, h: dict[str, str]) -> tuple[set[str], set[str], float | None, list[str]]:
@@ -1190,6 +1208,8 @@ def main_once(args: argparse.Namespace) -> int:
     sync_posted_urls(state_path, posted)
     posted |= load_posted_urls(state_path)
     posted_headlines |= load_story_fingerprints(state_path)
+    # Also the titles posted in the last 24 hours whose Status was deleted on the phone since
+    recent_titles += [title for title in load_recent_titles(state_path) if title not in recent_titles]
     if not stories:
         log("no eligible news")
         return 0
@@ -1239,6 +1259,11 @@ def main_once(args: argparse.Namespace) -> int:
         # Stories with their own image or video first; then the best story
         # without media gets a news card (breaking news: a text Status if the
         # card cannot be made)
+        # A feed without an image: use the article page's own photo before falling back to a news card
+        for story in [item for item in batch if not (item.video_url or item.image_url)][:4]:
+            story.image_url = page_image(story.link)
+            if story.image_url:
+                log(f"image taken from the article page; source={story.source}")
         with_media = [story for story in batch if story.video_url or story.image_url]
         if with_media:
             # When several outlets cover the same event, post only the one with the best image

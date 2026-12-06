@@ -75,6 +75,15 @@ jobs:
           done
           echo "::warning::WhatsApp session did not reach WORKING in time"
 
+      - name: Restore what earlier runs posted
+        # Each run starts on a fresh machine; the posted-story list (30 days) is kept in the
+        # Actions cache, so a Status deleted on the phone is not posted again
+        uses: actions/cache/restore@v4
+        with:
+          path: /tmp/news-state
+          key: news-state-${{ github.run_id }}
+          restore-keys: news-state-
+
       - name: Run bot
         run: |
           if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.dry_run }}" = "true" ]; then
@@ -82,3 +91,10 @@ jobs:
           else
             python news_status_bot.py
           fi
+
+      - name: Save what this run posted
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: /tmp/news-state
+          key: news-state-${{ github.run_id }}

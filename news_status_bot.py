@@ -9,6 +9,7 @@ import email.utils
 import html
 import json
 import os
+import random
 import shutil
 import subprocess
 import tempfile
@@ -889,6 +890,44 @@ def previously_posted(session: str, h: dict[str, str]) -> tuple[set[str], set[st
     return seen, headlines, last_posted, recent_titles
 
 
+# Several bots post to this WhatsApp account (PC Docker, GitHub via Oracle, Fly). They see each
+# other's Statuses in the account's Status history; these two checks close the remaining gaps.
+MIN_GAP_ANY_BOT_MINUTES = float(os.getenv("MIN_GAP_ANY_BOT_MINUTES", "3"))
+_jitter_done = False
+
+
+def another_bot_just_posted(last_posted: float | None) -> bool:
+    """True when any bot posted in the last few minutes, so the bots never post in a burst."""
+    if last_posted is None or os.getenv("IGNORE_POST_INTERVAL", "false").lower() == "true":
+        return False
+    elapsed = (time.time() - last_posted) / 60
+    if elapsed < MIN_GAP_ANY_BOT_MINUTES:
+        log(f"a Status was posted {elapsed:.1f} min ago (any bot); waiting {MIN_GAP_ANY_BOT_MINUTES:.0f} min between posts")
+        return True
+    return False
+
+
+def still_unposted(story: Story, session: str, h: dict[str, str]) -> bool:
+    """Right before posting: wait a random moment, then read the Status history again, so two bots
+    that picked the same news at the same time do not both post it."""
+    global _jitter_done
+    if not _jitter_done:
+        time.sleep(random.uniform(0, float(os.getenv("POST_JITTER_SECONDS", "20"))))
+        _jitter_done = True
+    try:
+        seen, headlines, last_posted, recent_titles = previously_posted(session, h)
+    except Exception as exc:
+        log(f"could not re-read the Status history before posting; skipping to avoid a duplicate ({type(exc).__name__})")
+        return False
+    if canonical_url(story.link) in seen or any(same_event(story.title, title) for title in recent_titles):
+        log(f"another bot has just posted this news; skipping: source={story.source}")
+        return False
+    if any(headline_similarity(story_fingerprint(story), old) >= 0.65 for old in headlines):
+        log(f"another bot has just posted the same news; skipping: source={story.source}")
+        return False
+    return not another_bot_just_posted(last_posted)
+
+
 def too_soon(last_posted: float | None, env_name: str) -> bool:
     interval = float(os.getenv(env_name, "0"))
     if interval <= 0 or last_posted is None or os.getenv("IGNORE_POST_INTERVAL", "false").lower() == "true":
@@ -1163,6 +1202,8 @@ def main() -> int:
 
 
 def main_once(args: argparse.Namespace) -> int:
+    global _jitter_done
+    _jitter_done = False  # one random wait per poll, before the first post attempt
     session = os.getenv("WAHA_SESSION", "default")
     if args.dry_run:
         h = {}
@@ -1206,6 +1247,8 @@ def main_once(args: argparse.Namespace) -> int:
         log(f"could not sync with current WhatsApp Status history; skipping this poll to avoid duplicate posts ({type(exc).__name__})")
         return 0
     sync_posted_urls(state_path, posted)
+    if another_bot_just_posted(last_posted):
+        return 0
     posted |= load_posted_urls(state_path)
     posted_headlines |= load_story_fingerprints(state_path)
     # Also the titles posted in the last 24 hours whose Status was deleted on the phone since
@@ -1272,6 +1315,8 @@ def main_once(args: argparse.Namespace) -> int:
         without_media = [story for story in batch if not (story.video_url or story.image_url) and (not is_breaking(story) or text_ok)]
         attempts = [(story, False) for story in with_media] + [(story, True) for story in without_media[:1]]
         for chosen, card in attempts:
+            if not still_unposted(chosen, session, h):
+                return 0
             if post_story(chosen, session, h, recipients, allow_text=card and is_breaking(chosen), allow_card=card):
                 save_posted_url(state_path, chosen.link)
                 save_story_record(state_path, chosen)

@@ -1,7 +1,7 @@
 # WAHA on Fly.io using the official prebuilt image (no build).
 # The app, volume (waha_sessions, fra) and secrets already exist; to redeploy: fly deploy
 # Secrets (same values as Render): WAHA_API_KEY, WAHA_DASHBOARD_PASSWORD, WHATSAPP_SWAGGER_PASSWORD
-# No WhatsApp is linked here and no session starts on boot: Status posting goes through Render.
+# WhatsApp is linked here as a standby; Status posting goes through the Oracle server.
 # .github/workflows/update-waha.yml updates this machine daily.
 
 app = "waha-bvu8zw"
@@ -29,6 +29,10 @@ primary_region = "fra"
   WHATSAPP_FILES_FOLDER = "/tmp/media"
   WHATSAPP_FILES_LIFETIME = "180"
   TZ = "Europe/Istanbul"
+  # A Status deleted on the phone is deleted for everyone by the Oracle service
+  # (deploy/status_revoke_sync.py); WHATSAPP_HOOK_HMAC_KEY is a secret equal to WAHA_API_KEY
+  WHATSAPP_HOOK_URL = "https://hook.92-6-28-88.sslip.io/hook"
+  WHATSAPP_HOOK_EVENTS = "message.revoked"
 
 # WhatsApp session data survives restarts and deploys
 [mounts]

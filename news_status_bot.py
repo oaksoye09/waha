@@ -125,6 +125,8 @@ def story_priority(story: Story) -> int:
     return 1
 
 
+# Regular stories are posted every 2h15m wherever the bot runs (GitHub, laptop Docker)
+os.environ.setdefault("MIN_POST_INTERVAL_MINUTES", "135")
 # Text-only breaking posts (no image or video) keep at least this gap from the last post
 os.environ.setdefault("BREAKING_TEXT_MIN_INTERVAL_MINUTES", "30")
 BREAKING_WORDS = ("son dakika", "cinayet", "öldürüldü", "vurularak öldürüldü", "silahlı saldırı", "patlama", "şehit", "terör saldırısı", "rehine")

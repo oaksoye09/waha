@@ -4,10 +4,15 @@ on:
   schedule:
     # Wakes every 15 minutes: video/breaking stories post after 30 min, others after 2h15m
     - cron: '8,23,38,53 * * * *'
+    # GitHub often skips scheduled runs in forks; the Oracle server also dispatches it (deploy/oracle-news-trigger.sh)
   workflow_dispatch:
     inputs:
       dry_run:
         description: 'Only list candidate stories; do not post'
+        type: boolean
+        default: false
+      force:
+        description: 'Post now, without waiting for the post interval'
         type: boolean
         default: false
 
@@ -33,8 +38,8 @@ jobs:
       MAX_STORY_AGE_HOURS: ${{ vars.MAX_STORY_AGE_HOURS || '36' }}
       MIN_POST_INTERVAL_MINUTES: ${{ vars.MIN_POST_INTERVAL_MINUTES || '135' }}
       PRIORITY_MIN_INTERVAL_MINUTES: ${{ vars.PRIORITY_MIN_INTERVAL_MINUTES || '30' }}
-      # A manual run posts right away, without waiting for the interval
-      IGNORE_POST_INTERVAL: ${{ github.event_name == 'workflow_dispatch' }}
+      # Oracle dispatches this workflow every 15 minutes, so only a run with "force" skips the interval
+      IGNORE_POST_INTERVAL: ${{ inputs.force == true }}
       FEEDS_FILE: feeds.txt
       WAHA_API_KEY: ${{ secrets.WAHA_API_KEY }}
       # The main list plus WAHA_STATUS_BLOCKLIST_EXTRA, so numbers can be added without retyping the list

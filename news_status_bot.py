@@ -556,6 +556,9 @@ def fetch_feed(feed_url: str) -> list[Story]:
         feed_title = str(parsed.feed.get("title", "")).strip()
         if feed_title:
             source = html.unescape(feed_title)[:100]
+            # Some feeds name themselves as a domain in odd case ("aksam.COM.TR"); show it as "aksam.com.tr".
+            if " " not in source and "." in source:
+                source = source.lower()
         for entry in parsed.entries[:20]:
             story = make_story(entry, source)
             if story:

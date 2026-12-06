@@ -42,6 +42,9 @@ swap_size_mb = 512
   POSTED_URLS_FILE = "/tmp/news-state/posted-urls.json"
   # X refuses most cloud servers; X pages are fetched through the Oracle server
   X_PROXY_URL = "https://x.92-6-28-88.sslip.io"
+  # Last in the bot order (PC -> Oracle/GitHub -> Fly): posts only while both others are off
+  BOT_ROLE = "fly"
+  COORDINATOR_URL = "https://hook.92-6-28-88.sslip.io"
 
 # WhatsApp session data survives restarts and deploys
 [mounts]

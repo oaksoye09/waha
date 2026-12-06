@@ -102,8 +102,109 @@ def own_status_revoke(event: dict) -> str | None:
     return payload.get("revokedMessageId") or None
 
 
+# --- News bot coordination ----------------------------------------------------------------
+# Several news bots post to the same WhatsApp account (PC Docker, GitHub via this Oracle
+# server, Fly). They report here every poll (/bot/beat), so a bot only posts while every
+# bot before it in the order is silent, and they claim a story here (/bot/claim) before
+# posting it, so the same news (same link, or the same event from another outlet) is posted
+# once, even when a Status has since been deleted on the phone.
+BEATS_FILE = os.getenv("BOT_BEATS_FILE", "/data/bot-beats.json")
+CLAIMS_FILE = os.getenv("BOT_CLAIMS_FILE", "/data/bot-claims.json")
+CLAIM_HOURS = 24
+EVENT_STOP_WORDS = {"son", "dakika", "yeni", "güncel", "gelişme", "açıklama", "olay", "haber", "haberi", "video", "görüntü", "paylaşım", "sonrası", "bugün", "ile", "için", "bir", "olan", "oldu", "sonra", "önce", "gibi"}
+bot_lock = threading.Lock()
+
+
+def _read_json(path: str) -> dict:
+    try:
+        with open(path, encoding="utf-8") as file:
+            data = json.load(file)
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _write_json(path: str, data: dict) -> None:
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    temporary = path + ".tmp"
+    with open(temporary, "w", encoding="utf-8") as file:
+        json.dump(data, file, ensure_ascii=False)
+    os.replace(temporary, path)
+
+
+def _event_stems(text: str) -> set[str]:
+    import re
+    import unicodedata
+    tokens = re.findall(r"[^\W_]+", unicodedata.normalize("NFKC", text).casefold(), re.UNICODE)
+    return {token[:5] for token in tokens if len(token) >= 3 and not token.isdigit() and token not in EVENT_STOP_WORDS}
+
+
+def same_event(left: str, right: str) -> bool:
+    a, b = _event_stems(left), _event_stems(right)
+    if not a or not b:
+        return False
+    shared = len(a & b)
+    return shared >= 3 and shared / min(len(a), len(b)) >= 0.4
+
+
+def bot_beat(bot: str) -> dict:
+    with bot_lock:
+        beats = _read_json(BEATS_FILE)
+        beats[bot] = time.time()
+        _write_json(BEATS_FILE, beats)
+        return beats
+
+
+def bot_claim(bot: str, url: str, title: str) -> tuple[bool, dict]:
+    with bot_lock:
+        cutoff = time.time() - CLAIM_HOURS * 3600
+        claims = {key: value for key, value in _read_json(CLAIMS_FILE).items() if isinstance(value, dict) and value.get("time", 0) >= cutoff}
+        for key, value in claims.items():
+            if key == url or (title and same_event(title, value.get("title", ""))):
+                return False, {"by": value.get("bot"), "title": value.get("title"), "url": key}
+        claims[url] = {"bot": bot, "title": title, "time": time.time()}
+        _write_json(CLAIMS_FILE, claims)
+        return True, {"by": bot}
+
+
 class Handler(BaseHTTPRequestHandler):
+    def _api_key_ok(self) -> bool:
+        return bool(API_KEY) and hmac.compare_digest(API_KEY, self.headers.get("X-Api-Key", ""))
+
+    def _json(self, status: int, data: dict) -> None:
+        body = json.dumps(data, ensure_ascii=False).encode()
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _bot_post(self) -> None:
+        if not self._api_key_ok():
+            self._json(403, {"error": "forbidden"})
+            return
+        try:
+            data = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
+        except ValueError:
+            self._json(400, {"error": "bad json"})
+            return
+        bot = str(data.get("bot") or "")[:20]
+        if self.path.startswith("/bot/beat") and bot:
+            self._json(200, {"beats": bot_beat(bot), "now": time.time()})
+        elif self.path.startswith("/bot/claim") and bot and data.get("url"):
+            granted, info = bot_claim(bot, str(data["url"])[:500], str(data.get("title") or "")[:300])
+            if not granted:
+                log(f"{bot}: story already claimed by {info.get('by')}")
+            self._json(200 if granted else 409, info)
+        else:
+            self._json(400, {"error": "unknown request"})
+
     def do_GET(self) -> None:
+        if self.path.startswith("/bot/beats"):
+            if not self._api_key_ok():
+                self._json(403, {"error": "forbidden"})
+                return
+            self._json(200, {"beats": _read_json(BEATS_FILE), "now": time.time()})
+            return
         if self.path.startswith("/recent"):
             if not API_KEY or not hmac.compare_digest(API_KEY, self.headers.get("X-Api-Key", "")):
                 self.send_response(403)
@@ -120,6 +221,9 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(b"ok")
 
     def do_POST(self) -> None:
+        if self.path.startswith("/bot/"):
+            self._bot_post()
+            return
         length = int(self.headers.get("Content-Length") or 0)
         body = self.rfile.read(length)
         expected = hmac.new(API_KEY.encode(), body, hashlib.sha512).hexdigest()

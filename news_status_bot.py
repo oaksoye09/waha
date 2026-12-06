@@ -896,6 +896,72 @@ MIN_GAP_ANY_BOT_MINUTES = float(os.getenv("MIN_GAP_ANY_BOT_MINUTES", "3"))
 _jitter_done = False
 
 
+# Order of the bots: the first active one posts, the others stand by. Each bot reports to the
+# coordinator on the Oracle server every poll (deploy/status_revoke_sync.py, /bot/beat) and
+# claims a story there before posting it (/bot/claim).
+BOT_ROLE = os.getenv("BOT_ROLE", "").strip().lower()
+COORDINATOR_URL = os.getenv("COORDINATOR_URL", "").rstrip("/")
+BOT_ORDER = ("pc", "oracle", "fly")
+# A bot counts as active this long after its last report: the PC and Fly bots poll every
+# minute, the GitHub (Oracle) bot every 15 minutes
+BEAT_TIMEOUT_MINUTES = {"pc": 5, "oracle": 25, "fly": 5}
+# Without the coordinator, a standby bot posts only when nobody has posted for this long
+FALLBACK_QUIET_MINUTES = 60
+
+
+def _coordinator(path: str, body: dict | None = None) -> tuple[int, dict] | None:
+    if not (COORDINATOR_URL and BOT_ROLE in BOT_ORDER):
+        return None
+    headers = {"X-Api-Key": os.getenv("WAHA_API_KEY", ""), "Content-Type": "application/json"}
+    try:
+        if body is None:
+            response = requests.get(f"{COORDINATOR_URL}{path}", headers=headers, timeout=15)
+        else:
+            response = requests.post(f"{COORDINATOR_URL}{path}", headers=headers, data=json.dumps(body, ensure_ascii=False).encode("utf-8"), timeout=15)
+        data = response.json()
+    except Exception:
+        return None
+    if response.status_code not in (200, 409) or not isinstance(data, dict):
+        return None
+    return response.status_code, data
+
+
+def my_turn(last_posted: float | None) -> bool:
+    """Report this bot as active, and post only when no bot before it in BOT_ORDER is active."""
+    if not BOT_ROLE or not COORDINATOR_URL or BOT_ROLE not in BOT_ORDER:
+        return True
+    reply = _coordinator("/bot/beat", {"bot": BOT_ROLE})
+    if reply is None:
+        if BOT_ROLE == BOT_ORDER[0]:
+            return True
+        quiet = last_posted is None or (time.time() - last_posted) / 60 >= FALLBACK_QUIET_MINUTES
+        if not quiet:
+            log(f"coordinator unreachable; the {BOT_ROLE} bot stands by while Statuses are being posted")
+        return quiet
+    beats = reply[1].get("beats") or {}
+    now = float(reply[1].get("now") or time.time())
+    for role in BOT_ORDER[:BOT_ORDER.index(BOT_ROLE)]:
+        try:
+            age = (now - float(beats[role])) / 60
+        except (KeyError, TypeError, ValueError):
+            continue
+        if age < BEAT_TIMEOUT_MINUTES[role]:
+            log(f"the {role} bot is active (reported {age:.1f} min ago); the {BOT_ROLE} bot stands by")
+            return False
+    return True
+
+
+def claim_story(story: Story) -> bool:
+    """Claim a story before posting it; False when another bot already has it (or the same event)."""
+    reply = _coordinator("/bot/claim", {"bot": BOT_ROLE, "url": canonical_url(story.link), "title": story.title})
+    if reply is None:
+        return True
+    if reply[0] == 409:
+        log(f"story already claimed by the {reply[1].get('by')} bot; skipping: source={story.source}")
+        return False
+    return True
+
+
 def another_bot_just_posted(last_posted: float | None) -> bool:
     """True when any bot posted in the last few minutes, so the bots never post in a burst."""
     if last_posted is None or os.getenv("IGNORE_POST_INTERVAL", "false").lower() == "true":
@@ -1247,6 +1313,8 @@ def main_once(args: argparse.Namespace) -> int:
         log(f"could not sync with current WhatsApp Status history; skipping this poll to avoid duplicate posts ({type(exc).__name__})")
         return 0
     sync_posted_urls(state_path, posted)
+    if not my_turn(last_posted):
+        return 0
     if another_bot_just_posted(last_posted):
         return 0
     posted |= load_posted_urls(state_path)
@@ -1317,6 +1385,8 @@ def main_once(args: argparse.Namespace) -> int:
         for chosen, card in attempts:
             if not still_unposted(chosen, session, h):
                 return 0
+            if not claim_story(chosen):
+                continue
             if post_story(chosen, session, h, recipients, allow_text=card and is_breaking(chosen), allow_card=card):
                 save_posted_url(state_path, chosen.link)
                 save_story_record(state_path, chosen)

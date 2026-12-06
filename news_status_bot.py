@@ -14,7 +14,7 @@ import sys
 import time
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass
-from urllib.parse import parse_qsl, urlencode, urlparse, urlunparse
+from urllib.parse import parse_qsl, quote, urlencode, urlparse, urlunparse
 
 import feedparser
 import requests
@@ -71,7 +71,10 @@ def resolve_source(url: str) -> tuple[str, str]:
     if p.hostname and p.hostname.lower() in {"x.com", "www.x.com", "twitter.com", "www.twitter.com"}:
         handle = p.path.strip("/").split("/")[0]
         if handle and handle.lower() not in {"home", "explore", "search", "i"}:
-            return f"{RSSHUB_URL}/twitter/user/{handle}", handle
+            # The Oracle RSSHub is private: RSSHUB_KEY is its ACCESS_KEY
+            key = os.getenv("RSSHUB_KEY", "")
+            query = f"?key={quote(key)}" if key else ""
+            return f"{RSSHUB_URL}/twitter/user/{handle}{query}", handle
     return url, (p.hostname or "feed").removeprefix("www.")
 
 
@@ -103,6 +106,11 @@ def find_video(entry: dict) -> str | None:
     for link, mime in links:
         if link and (str(mime).lower().startswith("video/") or urlparse(link).path.lower().endswith((".mp4", ".m4v"))):
             return link
+    # RSSHub puts X (Twitter) videos inside the description HTML
+    description = str(entry.get("summary", entry.get("description", "")))
+    match = re.search(r"<(?:video|source)\b[^>]*\bsrc=[\"']([^\"']+)", description)
+    if match:
+        return html.unescape(match.group(1))
     return None
 
 

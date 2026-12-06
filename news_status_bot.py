@@ -181,11 +181,14 @@ def is_gusholder_roundup(text: str) -> bool:
 
 def fetch_x_profile(profile_url: str, source: str) -> list[Story]:
     """Read public X profile timeline HTML without an RSS proxy; only public posts are parsed."""
-    response = requests.get(
-        profile_url,
-        headers={"User-Agent": USER_AGENT, "Accept": "text/html,application/xhtml+xml", "Referer": "https://x.com/"},
-        timeout=22,
-    )
+    request_url = profile_url
+    request_headers = {"User-Agent": USER_AGENT, "Accept": "text/html,application/xhtml+xml", "Referer": "https://x.com/"}
+    # X refuses GitHub's servers, so on GitHub the page is fetched through the Oracle server (deploy/oracle-x-proxy.sh)
+    proxy = os.getenv("X_PROXY_URL", "").rstrip("/")
+    if proxy:
+        request_url = f"{proxy}/{urlparse(profile_url).path.strip('/').split('/')[0]}"
+        request_headers["X-Api-Key"] = os.getenv("WAHA_API_KEY", "")
+    response = requests.get(request_url, headers=request_headers, timeout=22)
     response.raise_for_status()
     page = response.text
     handle = urlparse(profile_url).path.strip("/").split("/")[0]

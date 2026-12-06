@@ -10,6 +10,7 @@ primary_region = "fra"
 
 [env]
   WHATSAPP_DEFAULT_ENGINE = "GOWS"
+  WAHA_WORKER_ID = "waha"
   WHATSAPP_API_KEY_EXCLUDE_PATH = "ping,health"
   WHATSAPP_START_SESSION = "default"
   WAHA_BASE_URL = "https://waha-bvu8zw.fly.dev"

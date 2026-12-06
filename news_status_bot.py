@@ -125,6 +125,8 @@ def story_priority(story: Story) -> int:
     return 1
 
 
+# Text-only breaking posts (no image or video) keep at least this gap from the last post
+os.environ.setdefault("BREAKING_TEXT_MIN_INTERVAL_MINUTES", "30")
 BREAKING_WORDS = ("son dakika", "cinayet", "öldürüldü", "vurularak öldürüldü", "silahlı saldırı", "patlama", "şehit", "terör saldırısı", "rehine")
 BREAKING_MAX_AGE_MINUTES = int(os.getenv("BREAKING_MAX_AGE_MINUTES", "60"))
 RSS_NORMAL_DELAY_MINUTES = 135
@@ -872,7 +874,7 @@ def excluded_recipients(session: str, h: dict[str, str]) -> list[str] | None:
     return recipients
 
 
-def post_story(story: Story, session: str, h: dict[str, str], recipients: list[str] | None) -> bool:
+def post_story(story: Story, session: str, h: dict[str, str], recipients: list[str] | None, allow_text: bool = False) -> bool:
     if story.source.startswith('x.com/'):
         handle = story.source.split('/', 1)[1]
         page_name = story.page_name or handle
@@ -916,6 +918,19 @@ def post_story(story: Story, session: str, h: dict[str, str], recipients: list[s
         except Exception as exc:
             log(f"image status failed; skipping story rather than posting text-only news ({type(exc).__name__})")
             return False
+    if allow_text:
+        # Important breaking news goes out as a text Status even without media
+        body = {"text": f"🔴 {story.title}\n\n{attribution}", "backgroundColor": os.getenv("BREAKING_TEXT_COLOR", "#b71c1c"), "font": 0, "linkPreview": True}
+        if recipients is not None:
+            body["contacts"] = recipients
+        try:
+            result = requests.post(f"{WAHA_URL}/api/{session}/status/text", headers=h, json=body, timeout=90)
+            result.raise_for_status()
+        except Exception as exc:
+            log(f"text status failed ({type(exc).__name__}); source={story.source}")
+            return False
+        log(f"posted breaking text status without media; score={story.score}; source={story.source}")
+        return True
     log(f"skipping story without an image or video; no local media file created; source={story.source}")
     return False
 
@@ -1012,18 +1027,22 @@ def main_once(args: argparse.Namespace) -> int:
     if recipients is not None and len(recipients) == 0:
         log("no recipients remain after blocklist")
         return 0
-    # Breaking news goes out right away. If none of it has usable media, the
-    # regular stories still get their turn once the interval (2h15m) is over.
-    # A story may lack usable media, so the next best few are tried as well.
+    # Breaking news goes out right away, as a text Status if it has no media.
+    # If none of it can be posted, the regular stories still get their turn
+    # once the interval (2h15m) is over. Regular stories need media, so the
+    # next best few are tried as well.
     batches = []
     if breaking:
         log(f"{len(breaking)} breaking stories; posting without waiting for the interval")
+        # Breaking stories with an image or video go before text-only ones
+        breaking.sort(key=lambda item: bool(item.video_url or item.image_url), reverse=True)
         batches.append(breaking[:5])
     if normal:
         batches.append(normal[:5])
+    text_ok = bool(breaking) and not too_soon(last_posted, "BREAKING_TEXT_MIN_INTERVAL_MINUTES")
     for batch in batches:
         for chosen in batch:
-            if post_story(chosen, session, h, recipients):
+            if post_story(chosen, session, h, recipients, allow_text=text_ok and is_breaking(chosen)):
                 save_posted_url(state_path, chosen.link)
                 save_story_record(state_path, chosen)
                 return 0

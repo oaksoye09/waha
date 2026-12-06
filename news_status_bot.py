@@ -644,6 +644,25 @@ def headline_similarity(left: str, right: str) -> float:
     return len(left_tokens & right_tokens) / min(len(left_tokens), len(right_tokens))
 
 
+SAME_EVENT_STOP_WORDS = {"son", "dakika", "yeni", "güncel", "gelişme", "açıklama", "olay", "haber", "haberi", "video", "görüntü", "paylaşım", "sonrası", "bugün", "ile", "için", "bir", "olan", "oldu", "sonra", "önce", "gibi"}
+
+
+def _event_stems(text: str) -> set[str]:
+    # First five letters of each word, so Turkish suffixes do not hide a match
+    # ("patlama"/"patlamada", "istasyonu"/"istasyonunda").
+    tokens = re.findall(r"[^\W_]+", unicodedata.normalize("NFKC", text).casefold(), re.UNICODE)
+    return {token[:5] for token in tokens if len(token) >= 3 and not token.isdigit() and token not in SAME_EVENT_STOP_WORDS}
+
+
+def same_event(left_title: str, right_title: str) -> bool:
+    """Two headlines from different outlets about one event (used for the last 24 hours only)."""
+    left, right = _event_stems(left_title), _event_stems(right_title)
+    if not left or not right:
+        return False
+    shared = len(left & right)
+    return shared >= 3 and shared / min(len(left), len(right)) >= 0.5
+
+
 def load_posted_urls(path: str) -> set[str]:
     try:
         with open(path, encoding="utf-8") as file:
@@ -754,11 +773,13 @@ def sync_posted_urls(path: str, observed_urls: set[str]) -> None:
     os.replace(temporary, path)
 
 
-def previously_posted(session: str, h: dict[str, str]) -> tuple[set[str], set[str], float | None]:
+def previously_posted(session: str, h: dict[str, str]) -> tuple[set[str], set[str], float | None, list[str]]:
     seen: set[str] = set()
     last_posted: float | None = None
     headlines: set[str] = set()
+    recent_titles: list[str] = []
     cutoff = dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=30)
+    recent_cutoff = dt.datetime.now(dt.timezone.utc) - dt.timedelta(hours=24)
     page_size = 100
     max_pages = 100
     for page_number in range(max_pages):
@@ -799,10 +820,15 @@ def previously_posted(session: str, h: dict[str, str]) -> tuple[set[str], set[st
                 fingerprint = story_fingerprint(Story(headline, "https://status.local/item", "status-history", None, "", None, 0))
                 if fingerprint:
                     headlines.add(fingerprint)
+                try:
+                    if stamp and dt.datetime.fromtimestamp(float(stamp), tz=dt.timezone.utc) >= recent_cutoff:
+                        recent_titles.append(headline)
+                except (TypeError, ValueError, OSError, OverflowError):
+                    pass
         # WAHA may return only a bounded recent window even when a larger offset is requested.
         if oldest_timestamp is not None and oldest_timestamp < cutoff:
             break
-    return seen, headlines, last_posted
+    return seen, headlines, last_posted, recent_titles
 
 
 def too_soon(last_posted: float | None, env_name: str) -> bool:
@@ -1117,7 +1143,7 @@ def main_once(args: argparse.Namespace) -> int:
         return 0
     state_path = os.getenv("POSTED_URLS_FILE", "/state/posted-urls.json")
     try:
-        posted, posted_headlines, last_posted = previously_posted(session, h)
+        posted, posted_headlines, last_posted, recent_titles = previously_posted(session, h)
     except Exception as exc:
         log(f"could not sync with current WhatsApp Status history; skipping this poll to avoid duplicate posts ({type(exc).__name__})")
         return 0
@@ -1133,6 +1159,11 @@ def main_once(args: argparse.Namespace) -> int:
         fingerprint = story_fingerprint(story)
         if any(headline_similarity(fingerprint, old) >= 0.65 for old in posted_headlines):
             log(f"suppressing same-news alternate link: source={story.source}; media={'video' if story.video_url else 'image' if story.image_url else 'text'}")
+            continue
+        # The same event worded differently by another outlet, posted in the last 24 hours
+        # by either bot (PC Docker or GitHub) on this WhatsApp account
+        if any(same_event(story.title, title) for title in recent_titles):
+            log(f"suppressing same event from another outlet: source={story.source}")
             continue
         novel.append(story)
     if not novel:

@@ -71,10 +71,18 @@ def _contains_news_term(text: str, term: str) -> bool:
 # User's rule: no Turkish domestic politics (parties, ministers, parliament, elections).
 # Matched as word prefixes so Turkish suffixes count ("bakan" -> "bakanı", "bakanlığı").
 POLITICAL_TERMS = (
+    # parties
     "akp", "ak parti", "chp", "mhp", "iyi parti", "dem parti", "hdp", "yeniden refah",
-    "zafer partisi", "deva partisi", "gelecek partisi", "erdoğan", "cumhurbaşkan", "bakan",
-    "tbmm", "meclis", "milletvekil", "belediye başkan", "kabine", "muhalefet", "iktidar",
-    "seçim", "genel başkan", "özgür özel", "bahçeli", "imamoğlu", "mansur yavaş",
+    "zafer partisi", "deva partisi", "gelecek partisi", "saadet partisi", "türkiye işçi partisi",
+    "büyük birlik partisi", "bbp", "memleket partisi", "anahtar parti", "emep", "partisi", "partili",
+    # offices and institutions
+    "cumhurbaşkan", "bakan", "tbmm", "meclis", "milletvekil", "belediye başkan", "başkanvekil",
+    "kabine", "muhalefet", "iktidar", "seçim", "seçmen", "ysk", "anket", "genel başkan",
+    "il başkan", "ilçe başkan", "grup başkan", "kayyum", "kayyım",
+    # politicians
+    "erdoğan", "özgür özel", "bahçeli", "imamoğlu", "mansur yavaş", "kılıçdaroğlu", "davutoğlu",
+    "babacan", "ümit özdağ", "özdağ", "erbakan", "akşener", "dervişoğlu", "bakırhan", "hatimoğulları",
+    "kurtulmuş", "cevdet yılmaz", "sarıgül", "hakan fidan", "ali yerlikaya", "mehmet şimşek",
 )
 
 
@@ -481,29 +489,89 @@ def page_description(article_url: str) -> str:
     return ""
 
 
-STORY_DETAILS_MAX_CHARS = 350
+STORY_DETAILS_MAX_CHARS = 450   # aim for a few full sentences
+STORY_DETAILS_HARD_MAX = 700    # a single long first sentence may run up to this, never cut mid-sentence
+
+_JUNK_PARAGRAPH = re.compile(r"çerez|cookie|abone ol|tüm hakları|copyright|©|reklam|giriş yap|üye ol|bizi takip|whatsapp kanal|google news|haberin devamı|ilgili haber", re.IGNORECASE)
+
+
+def _sentence_complete(sentence: str) -> bool:
+    """Ends like a finished sentence, not a feed's "..." cut-off."""
+    tail = sentence.rstrip(" \"'”’»)")
+    if not tail or tail.endswith(("...", "…", "[…]", "[...]")):
+        return False
+    return tail[-1] in ".!?"
+
+
+def complete_sentences(text: str, limit: int = STORY_DETAILS_MAX_CHARS, hard_max: int = STORY_DETAILS_HARD_MAX) -> str:
+    """Whole sentences only, up to about `limit` characters; never stops mid-sentence."""
+    text = re.sub(r"\s+", " ", text).strip()
+    sentences = [part.strip() for part in re.split(r"(?:(?<=[.!?])|(?<=[.!?][\"'”’»)]))\s+(?=[\"'“‘«(A-ZÇĞİÖŞÜ0-9])", text) if part.strip()]
+    # Drop a trailing fragment the feed cut off ("...", or no closing punctuation)
+    while sentences and not _sentence_complete(sentences[-1]):
+        sentences.pop()
+    picked: list[str] = []
+    for sentence in sentences:
+        candidate = " ".join(picked + [sentence])
+        if len(candidate) <= limit:
+            picked.append(sentence)
+        elif not picked and len(sentence) <= hard_max:
+            picked.append(sentence)  # one long first sentence is kept whole
+            break
+        else:
+            break
+    return " ".join(picked)
+
+
+def page_paragraphs(article_url: str, max_bytes: int = 900 * 1024) -> str:
+    """The first real paragraphs of the article body, for feeds and pages without a usable summary."""
+    try:
+        response = requests.get(article_url, headers={"User-Agent": "Mozilla/5.0 (compatible; WahaNewsStatusBot/1.0)"}, timeout=(10, 20), stream=True)
+        try:
+            response.raise_for_status()
+            if "html" not in response.headers.get("Content-Type", "text/html").lower():
+                return ""
+            raw = b""
+            for chunk in response.iter_content(64 * 1024):
+                raw += chunk
+                if len(raw) >= max_bytes:
+                    break
+        finally:
+            response.close()
+    except Exception:
+        return ""
+    page = raw.decode("utf-8", errors="ignore")
+    page = re.sub(r"(?is)<(script|style|noscript|nav|footer|header|aside|form)\b.*?</\1>", " ", page)
+    paragraphs = []
+    for block in re.findall(r"(?is)<p\b[^>]*>(.*?)</p>", page):
+        text = re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]*>", " ", block))).strip()
+        if len(text) >= 60 and not _JUNK_PARAGRAPH.search(text):
+            paragraphs.append(text)
+        if len(" ".join(paragraphs)) > STORY_DETAILS_HARD_MAX:
+            break
+    return " ".join(paragraphs)
 
 
 def story_details(story: Story) -> str:
-    """A few sentences about the story for the caption, so a teaser headline is not posted alone."""
+    """A few whole sentences about the story for the caption, so a headline is not posted alone."""
     if story.source.startswith("x.com/"):
         return ""  # the tweet text is already the title
-    title_words = set(re.findall(r"\w+", story.title.casefold()))
+    title_clean = re.sub(r"\s+", " ", story.title).strip()
+    title_words = set(re.findall(r"\w+", title_clean.casefold()))
 
     def useful(text: str) -> str:
-        text = re.sub(r"\s+", " ", text).strip()
+        text = re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]*>", " ", text or ""))).strip()
+        # A summary that starts by repeating the headline: keep only what follows
+        if title_clean and text.casefold().startswith(title_clean.rstrip(". ").casefold()):
+            text = text[len(title_clean.rstrip(". ")):].lstrip(" .:-–—")
+        text = complete_sentences(text)
         words = re.findall(r"\w+", text.casefold())
         # Too short, or only repeats the headline
         if len(text) < 40 or (words and sum(word in title_words for word in words) / len(words) > 0.8):
             return ""
         return text
 
-    details = useful(story.summary) or useful(page_description(story.link))
-    if len(details) > STORY_DETAILS_MAX_CHARS:
-        cut = details[:STORY_DETAILS_MAX_CHARS]
-        sentence_end = max(cut.rfind(". "), cut.rfind("! "), cut.rfind("? "))
-        details = cut[:sentence_end + 1] if sentence_end > 120 else cut.rsplit(" ", 1)[0] + "…"
-    return details
+    return useful(story.summary) or useful(page_description(story.link)) or useful(page_paragraphs(story.link))
 
 
 def page_image(article_url: str) -> str | None:
@@ -1281,6 +1349,10 @@ def post_story(story: Story, session: str, h: dict[str, str], recipients: list[s
     details = story_details(story)
     if details:
         attribution = f"{details}\n\n{attribution}"
+    elif not story.source.startswith("x.com/"):
+        # User's rule: no headline-only news; the next story gets its turn
+        log(f"no article text found for the caption; skipping headline-only story; source={story.source}")
+        return False
     caption = attribution
     if story.video_url:
         try:

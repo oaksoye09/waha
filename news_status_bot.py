@@ -117,9 +117,13 @@ def headline_similarity(left: str, right: str) -> float:
 
 
 def story_priority(story: Story) -> int:
+    # User's order: X pages before RSS, and within each a video before anything else
     if is_immediate_story(story):
+        return 5
+    from_x = story.source.startswith("x.com/")
+    if from_x and story.video_url:
         return 4
-    if story.source.startswith("x.com/"):
+    if from_x:
         return 3
     if story.video_url:
         return 2
@@ -1387,8 +1391,8 @@ def main_once(args: argparse.Namespace) -> int:
     batches = []
     if breaking:
         log(f"{len(breaking)} breaking stories; posting without waiting for the interval")
-        # Breaking stories with an image or video go before text-only ones
-        breaking.sort(key=lambda item: bool(item.video_url or item.image_url), reverse=True)
+        # Breaking stories with a video first, then an image, then text-only ones
+        breaking.sort(key=lambda item: (bool(item.video_url), bool(item.video_url or item.image_url)), reverse=True)
         batches.append(breaking[:5])
     if normal:
         batches.append(normal[:5])

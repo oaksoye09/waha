@@ -53,6 +53,7 @@ class Story:
     score: int
     page_name: str | None = None
     image_url: str | None = None
+    views: int = 0
 
 
 def log(message: str) -> None:
@@ -92,7 +93,7 @@ def is_domestic_politics(story: "Story") -> bool:
     return any(re.search(r"(?<!\w)" + re.escape(term), text) for term in POLITICAL_TERMS)
 
 
-def has_major_earthquake(text: str) -> bool:
+def has_major_earthquake(text: str, minimum: float = 4.5) -> bool:
     normalized = unicodedata.normalize("NFC", text).casefold()
     if not _contains_news_term(normalized, "deprem"):
         return False
@@ -106,7 +107,7 @@ def has_major_earthquake(text: str) -> bool:
                 magnitude = float(match.group(1).replace(",", "."))
             except ValueError:
                 continue
-            if 0.0 < magnitude < 10.0 and magnitude >= 4.5:
+            if 0.0 < magnitude < 10.0 and magnitude >= minimum:
                 return True
     return False
 
@@ -156,21 +157,88 @@ def story_priority(story: Story) -> int:
 
 # Regular stories are posted every 2h15m wherever the bot runs (GitHub, laptop Docker)
 os.environ.setdefault("MIN_POST_INTERVAL_MINUTES", "135")
+# User's priority posts (X funny/viral/violent videos, "went viral" news) skip the 2h15m wait
+# but keep at least this gap so the Status is not flooded
+os.environ.setdefault("PRIORITY_MIN_INTERVAL_MINUTES", "30")
 # Text-only breaking posts (no image or video) keep at least this gap from the last post
 os.environ.setdefault("BREAKING_TEXT_MIN_INTERVAL_MINUTES", "30")
-BREAKING_WORDS = ("son dakika", "cinayet", "öldürüldü", "vurularak öldürüldü", "silahlı saldırı", "patlama", "şehit", "terör saldırısı", "rehine")
 BREAKING_MAX_AGE_MINUTES = int(os.getenv("BREAKING_MAX_AGE_MINUTES", "60"))
 RSS_NORMAL_DELAY_MINUTES = 135
+# An X video with this many views counts as viral even without a keyword
+VIRAL_X_VIEWS = int(os.getenv("VIRAL_X_VIEWS", "50000"))
+
+# Signs that something caught on in social media (not just any "record" or "trend")
+SOCIAL_VIRAL_WORDS = ("viral", "sosyal medyada", "sosyal medyanın gündem", "gündem oldu", "gündem yarattı", "ilgi gördü",
+                      "yoğun ilgi", "çok konuşuldu", "izlenme rekoru", "paylaşım rekoru", "milyonlarca kez izlendi", "beğeni yağdı")
+# Shootings, killings, fights caught on video
+VIOLENCE_WORDS = ("silahla", "silahlı", "vuruldu", "vurdu", "vurarak", "vurulan", "kurşun", "ateş açtı", "ateş açıldı",
+                  "öldürdü", "öldürüldü", "öldürülen", "öldürme", "cinayet", "bıçak", "kavga", "linç", "darp",
+                  "dövdü", "dövüldü", "dövmeye", "döverek", "döverken", "darbetti", "darbeden", "tekme", "yumruk", "saldırdı", "saldırı anı", "dehşet", "vahşet")
+# "Very important" breaking news: mass-casualty, terror, war and disaster events (not every "son dakika" label)
+MAJOR_EVENT_WORDS = ("terör saldırısı", "terörist saldırı", "bombalı saldırı", "bombalı araç", "canlı bomba", "intihar saldırısı",
+                     "patlama", "rehine", "uçak düştü", "uçak kazası", "helikopter düştü", "tren kazası", "katliam",
+                     "füze saldırısı", "hava saldırısı", "savaş ilan", "savaş başladı", "darbe girişimi", "tsunami",
+                     "sel felaketi", "olağanüstü hal", "şehit oldu", "şehit düştü", "şehit edildi", "şehidimiz",
+                     "çok sayıda ölü", "çok sayıda yaralı", "yüzlerce", "toplu ölüm", "nükleer")
+_TR_NUMBERS = {"üç": 3, "dört": 4, "beş": 5, "altı": 6, "yedi": 7, "sekiz": 8, "dokuz": 9, "on": 10}
+
+
+def _text_of(story: Story) -> str:
+    return unicodedata.normalize("NFC", f"{story.title} {story.summary}").casefold()
+
+
+def has_many_deaths(text: str, minimum: int = 3) -> bool:
+    """'5 kişi öldü', 'üç kişi hayatını kaybetti', '12 ölü'..."""
+    for match in re.finditer(r"(\d+|üç|dört|beş|altı|yedi|sekiz|dokuz|on)\s*(?:kişi(?:nin)?\s*)?(?:öldü|ölü\b|hayatını kaybetti|can verdi|yaşamını yitirdi|şehit)", text):
+        token = match.group(1)
+        number = int(token) if token.isdigit() else _TR_NUMBERS.get(token, 0)
+        if number >= minimum:
+            return True
+    return False
+
+
+def is_priority_social(story: Story) -> bool:
+    """User's first choice: funny/viral X videos, violent videos, and news about something that went viral."""
+    text = _text_of(story)
+    from_x = story.source.startswith("x.com/")
+    viral = any(_contains_news_term(text, word) for word in SOCIAL_VIRAL_WORDS)
+    funny = any(_contains_news_term(text, word) for word in FUNNY_WORDS) or any(char in FUNNY_EMOJIS for char in text)
+    violent = any(_contains_news_term(text, word) for word in VIOLENCE_WORDS)
+    if viral:
+        return True                       # "viral oldu", "sosyal medyada ilgi gördü"
+    if story.video_url and violent:
+        return True                       # shooting / killing / fight videos, X or RSS
+    if from_x and story.video_url and (funny or story.views >= VIRAL_X_VIEWS):
+        return True                       # funny or widely watched X videos
+    return False
+
+
+def story_priority(story: Story) -> int:
+    # User's order: priority social posts, then other X videos and X posts, then videos, then other news
+    if is_priority_social(story):
+        return 6
+    from_x = story.source.startswith("x.com/")
+    if from_x and story.video_url:
+        return 5
+    if from_x:
+        return 4
+    if story.video_url:
+        return 3
+    if is_immediate_story(story):
+        return 2
+    return 1
 
 
 def is_breaking(story: Story) -> bool:
-    """Fresh breaking news ("son dakika", killings, attacks, strong earthquakes) skips the post interval."""
+    """Only very important fresh news is posted at once: terror, war, disasters, mass casualties, strong earthquakes."""
     if not story.published:
         return False
     if (dt.datetime.now(dt.timezone.utc) - story.published).total_seconds() / 60 > BREAKING_MAX_AGE_MINUTES:
         return False
-    text = unicodedata.normalize("NFC", f"{story.title} {story.summary}").casefold()
-    return any(_contains_news_term(text, word) for word in BREAKING_WORDS) or has_major_earthquake(text)
+    text = _text_of(story)
+    return (any(_contains_news_term(text, word) for word in MAJOR_EVENT_WORDS)
+            or has_many_deaths(text)
+            or has_major_earthquake(text, minimum=5.0))
 
 
 def normal_story_too_young(story: Story) -> bool:
@@ -375,6 +443,7 @@ def fetch_x_profile(profile_url: str, source: str) -> list[Story]:
             story.score += 180
         if views:
             view_count = int(views.group(1))
+            story.views = view_count
             story.score += min(150, int(view_count ** 0.5))
         if not published:
             # Do not treat an undated X post as fresh; stale media can be mismatched.
@@ -550,6 +619,35 @@ def page_paragraphs(article_url: str, max_bytes: int = 900 * 1024) -> str:
         if len(" ".join(paragraphs)) > STORY_DETAILS_HARD_MAX:
             break
     return " ".join(paragraphs)
+
+
+TR_PROVINCES = ("Adana", "Adıyaman", "Afyonkarahisar", "Ağrı", "Aksaray", "Amasya", "Ankara", "Antalya", "Ardahan", "Artvin",
+                "Aydın", "Balıkesir", "Bartın", "Batman", "Bayburt", "Bilecik", "Bingöl", "Bitlis", "Bolu", "Burdur", "Bursa",
+                "Çanakkale", "Çankırı", "Çorum", "Denizli", "Diyarbakır", "Düzce", "Edirne", "Elazığ", "Erzincan", "Erzurum",
+                "Eskişehir", "Gaziantep", "Giresun", "Gümüşhane", "Hakkari", "Hatay", "Iğdır", "Isparta", "İstanbul", "İzmir",
+                "Kahramanmaraş", "Karabük", "Karaman", "Kars", "Kastamonu", "Kayseri", "Kilis", "Kırıkkale", "Kırklareli",
+                "Kırşehir", "Kocaeli", "Konya", "Kütahya", "Malatya", "Manisa", "Mardin", "Mersin", "Muğla", "Muş", "Nevşehir",
+                "Niğde", "Ordu", "Osmaniye", "Rize", "Sakarya", "Samsun", "Şanlıurfa", "Siirt", "Sinop", "Sivas", "Şırnak",
+                "Tekirdağ", "Tokat", "Trabzon", "Tunceli", "Uşak", "Van", "Yalova", "Yozgat", "Zonguldak")
+# Province names that are also ordinary words (army, slap, van...) only count with a suffix: "Ordu'da", "Tokat ilinde"
+_AMBIGUOUS_PROVINCES = {"Ordu", "Tokat", "Van", "Batman", "Muş", "Kars", "Kilis", "Bolu", "Sinop", "Rize", "Uşak", "Siirt"}
+_PROVINCE_ALIASES = {"Afyon": "Afyonkarahisar", "Maraş": "Kahramanmaraş", "Urfa": "Şanlıurfa", "Antep": "Gaziantep", "İzmit": "Kocaeli"}
+
+
+def story_cities(story: Story, extra_text: str = "") -> list[str]:
+    """Turkish provinces named in the story, in order of first mention (at most two)."""
+    text = f"{story.title} {extra_text} {story.summary}"
+    found: list[tuple[int, str]] = []
+    names = [(name, name) for name in TR_PROVINCES] + list(_PROVINCE_ALIASES.items())
+    for written, province in names:
+        if province in _AMBIGUOUS_PROVINCES:
+            pattern = r"(?<!\w)" + re.escape(written) + r"(?:['’]\w+|\s+il(?:i|inde|inin)\b)"
+        else:
+            pattern = r"(?<!\w)" + re.escape(written) + r"(?:['’]\w+|\b)"
+        match = re.search(pattern, text)
+        if match and all(province != existing for _, existing in found):
+            found.append((match.start(), province))
+    return [province for _, province in sorted(found)][:2]
 
 
 def story_details(story: Story) -> str:
@@ -1353,6 +1451,10 @@ def post_story(story: Story, session: str, h: dict[str, str], recipients: list[s
         # User's rule: no headline-only news; the next story gets its turn
         log(f"no article text found for the caption; skipping headline-only story; source={story.source}")
         return False
+    cities = story_cities(story, details)
+    if cities:
+        # User's rule: name the city when the news has one
+        attribution = f"\U0001F4CD {', '.join(cities)}\n{attribution}"
     caption = attribution
     if story.video_url:
         try:
@@ -1518,10 +1620,12 @@ def main_once(args: argparse.Namespace) -> int:
         return 0
     novel.sort(key=lambda item: (story_priority(item), item.score, item.published), reverse=True)
     # Breaking news goes out right away; everything else waits for the regular interval (2h15m)
-    breaking = [story for story in novel if is_breaking(story)]
+    priority_due = not too_soon(last_posted, "PRIORITY_MIN_INTERVAL_MINUTES")
+    priority = [story for story in novel if is_priority_social(story)] if priority_due else []
+    breaking = [story for story in novel if is_breaking(story) and story not in priority]
     normal_due = not too_soon(last_posted, "MIN_POST_INTERVAL_MINUTES")
-    normal = [story for story in novel if not is_breaking(story) and not normal_story_too_young(story)] if normal_due else []
-    if not breaking and not normal:
+    normal = [story for story in novel if story not in priority and not is_breaking(story) and not normal_story_too_young(story)] if normal_due else []
+    if not priority and not breaking and not normal:
         if normal_due:
             log("only young normal RSS stories remain; waiting until they are older")
         return 0
@@ -1534,6 +1638,10 @@ def main_once(args: argparse.Namespace) -> int:
     # once the interval (2h15m) is over. Regular stories need media, so the
     # next best few are tried as well.
     batches = []
+    if priority:
+        # User's first choice: funny/viral/violent X videos and viral news, without waiting 2h15m
+        log(f"{len(priority)} priority social stories (viral/funny/violent videos); posting without the 2h15m wait")
+        batches.append(priority[:5])
     if breaking:
         log(f"{len(breaking)} breaking stories; posting without waiting for the interval")
         # X and video stories first, then those with an image, then text-only ones
@@ -1541,10 +1649,7 @@ def main_once(args: argparse.Namespace) -> int:
         batches.append(breaking[:5])
     if normal:
         # A due X post or video goes before breaking RSS news (user's order)
-        if breaking and story_priority(normal[0]) > story_priority(breaking[0]):
-            batches.insert(0, normal[:5])
-        else:
-            batches.append(normal[:5])
+        batches.append(normal[:5])
     text_ok = bool(breaking) and not too_soon(last_posted, "BREAKING_TEXT_MIN_INTERVAL_MINUTES")
     for batch in batches:
         # Stories with their own image or video first; then the best story

@@ -263,9 +263,19 @@ def canonical_url(value: str) -> str:
 
 
 def get_feed_urls() -> list[str]:
-    response = requests.get(FEEDS_URL, headers={"User-Agent": USER_AGENT}, timeout=25)
-    response.raise_for_status()
-    urls = [line.strip() for line in response.text.splitlines() if line.strip().startswith(("https://", "http://")) and not line.lstrip().startswith("#")]
+    try:
+        response = requests.get(FEEDS_URL, headers={"User-Agent": USER_AGENT}, timeout=25)
+        response.raise_for_status()
+        text = response.text
+    except Exception as exc:
+        local = os.path.join(os.path.dirname(os.path.abspath(__file__)), "feeds.txt")
+        log(f"feed list unavailable ({type(exc).__name__}); using the local feeds.txt")
+        try:
+            with open(local, encoding="utf-8") as file:
+                text = file.read()
+        except OSError:
+            return []
+    urls = [line.strip() for line in text.splitlines() if line.strip().startswith(("https://", "http://")) and not line.lstrip().startswith("#")]
     return list(dict.fromkeys(urls))
 
 
@@ -691,7 +701,10 @@ def page_image(article_url: str) -> str | None:
 
 
 def download_image_bytes(image_url: str, max_bytes: int = 12 * 1024 * 1024) -> tuple[bytes, str]:
-    response = requests.get(image_url, headers={"User-Agent": USER_AGENT}, timeout=(15, 45), stream=True)
+    try:
+        response = requests.get(image_url, headers={"User-Agent": USER_AGENT}, timeout=(15, 45), stream=True)
+    except requests.RequestException as exc:
+        raise ValueError(f"news image could not be downloaded ({type(exc).__name__})") from exc
     try:
         response.raise_for_status()
         content_type = response.headers.get("Content-Type", "image/jpeg").split(";", 1)[0].lower()
@@ -926,9 +939,12 @@ def headers() -> dict[str, str]:
 
 
 def ensure_session(session: str, h: dict[str, str]) -> None:
-    response = requests.get(f"{WAHA_URL}/api/sessions/{session}", headers=h, timeout=20)
-    response.raise_for_status()
-    data = response.json()
+    try:
+        response = requests.get(f"{WAHA_URL}/api/sessions/{session}", headers=h, timeout=20)
+        response.raise_for_status()
+        data = response.json()
+    except (requests.RequestException, ValueError) as exc:
+        raise RuntimeError(f"WAHA session check failed ({type(exc).__name__})") from exc
     if data.get("status") != "WORKING":
         raise RuntimeError(f"WAHA session state is {data.get('status')}; expected WORKING")
     if (data.get("engine") or {}).get("engine") != "GOWS":
@@ -1302,14 +1318,17 @@ def excluded_recipients(session: str, h: dict[str, str]) -> list[str] | None:
             candidate_numbers.add(number)
 
     def verify_number(number: str) -> tuple[str, str | None]:
-        response = requests.get(
-            f"{WAHA_URL}/api/contacts/check-exists",
-            params={"session": session, "phone": number},
-            headers=h,
-            timeout=35,
-        )
-        response.raise_for_status()
-        result = response.json()
+        try:
+            response = requests.get(
+                f"{WAHA_URL}/api/contacts/check-exists",
+                params={"session": session, "phone": number},
+                headers=h,
+                timeout=35,
+            )
+            response.raise_for_status()
+            result = response.json()
+        except (requests.RequestException, ValueError):
+            return number, None  # not verified: left out rather than guessed
         if not result.get("numberExists"):
             return number, None
         # GOWS status broadcasts are built against phone-number JIDs; check-exists may
@@ -1476,7 +1495,11 @@ def post_story(story: Story, session: str, h: dict[str, str], recipients: list[s
         body = {"file": {"mimetype": "video/mp4", "data": video_url.split(",", 1)[1], "filename": "status.mp4"}, "caption": caption, "convert": False}
         if recipients is not None:
             body["contacts"] = recipients
-        result = requests.post(f"{WAHA_URL}/api/{session}/status/video", headers=h, json=body, timeout=120)
+        try:
+            result = requests.post(f"{WAHA_URL}/api/{session}/status/video", headers=h, json=body, timeout=120)
+        except requests.RequestException as exc:
+            log(f"video status request failed ({type(exc).__name__}); not retrying as a text-only post")
+            return False
         if result.ok:
             log(f"posted video status; score={story.score}; source={story.source}")
             return True
@@ -1556,11 +1579,19 @@ def main_once(args: argparse.Namespace) -> int:
             log("publishing disabled; enable only after settings are reviewed")
             return 0
         h = headers()
-        ensure_session(session, h)
+        try:
+            ensure_session(session, h)
+        except Exception as exc:
+            log(f"WhatsApp session not ready; skipping this poll ({exc})")
+            return 0
     feed_urls = get_feed_urls() if not args.feeds_file else None
     if args.feeds_file and os.path.exists(args.feeds_file):
-        with open(args.feeds_file, encoding="utf-8") as file:
-            feed_urls = [line.strip() for line in file if line.strip().startswith(("http://", "https://")) and not line.lstrip().startswith("#")]
+        try:
+            with open(args.feeds_file, encoding="utf-8") as file:
+                feed_urls = [line.strip() for line in file if line.strip().startswith(("http://", "https://")) and not line.lstrip().startswith("#")]
+        except OSError as exc:
+            log(f"local feeds file unreadable ({type(exc).__name__}); using the online list")
+            feed_urls = get_feed_urls()
     elif args.feeds_file and not os.path.exists(args.feeds_file):
         feed_urls = get_feed_urls()
     feed_urls = list(dict.fromkeys(feed_urls or []))
@@ -1633,7 +1664,12 @@ def main_once(args: argparse.Namespace) -> int:
         if normal_due:
             log("only young normal RSS stories remain; waiting until they are older")
         return 0
-    recipients = excluded_recipients(session, h)
+    try:
+        recipients = excluded_recipients(session, h)
+    except Exception as exc:
+        # Never fall back to "everyone": blocked numbers must not see the Status
+        log(f"could not build the recipient list without blocked numbers; skipping this poll ({type(exc).__name__})")
+        return 0
     if recipients is not None and len(recipients) == 0:
         log("no recipients remain after blocklist")
         return 0

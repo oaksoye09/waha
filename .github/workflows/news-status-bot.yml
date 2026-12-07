@@ -105,7 +105,7 @@ jobs:
   post-render:
     if: github.repository == 'oaksoye09/waha'
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 8
     env:
       # Last in the bot order: posts through Render's WAHA only when the PC, Oracle and Fly bots are all off
       WAHA_URL: https://waha-quyx.onrender.com
@@ -128,10 +128,23 @@ jobs:
       # The main list plus WAHA_STATUS_BLOCKLIST_EXTRA, so numbers can be added without retyping the list
       WAHA_STATUS_BLOCKLIST: ${{ secrets.WAHA_STATUS_BLOCKLIST }},${{ secrets.WAHA_STATUS_BLOCKLIST_EXTRA }}
     steps:
+      - name: Is it Render's turn?
+        id: turn
+        # Skip everything while the PC, Oracle or Fly bot reported in the last 25 minutes
+        run: |
+          go=true
+          beats=$(curl -s -m 20 -H "X-Api-Key: ${WAHA_API_KEY}" "${COORDINATOR_URL}/bot/beats" || true)
+          if echo "$beats" | python3 -c 'import json,sys; d=json.load(sys.stdin); n=d["now"]; b=d.get("beats",{}); sys.exit(0 if any(n-float(b.get(r,0))<1500 for r in ("pc","oracle","fly")) else 1)' 2>/dev/null; then
+            echo "Another bot is active; Render stands by"; go=false
+          fi
+          echo "go=${go}" >> "$GITHUB_OUTPUT"
+
       - name: Checkout
+        if: steps.turn.outputs.go == 'true'
         uses: actions/checkout@v5
 
       - name: Set up Python
+        if: steps.turn.outputs.go == 'true'
         uses: actions/setup-python@v6
         with:
           python-version: '3.12'
@@ -139,13 +152,16 @@ jobs:
           cache-dependency-path: requirements-news.txt
 
       - name: Install dependencies
+        if: steps.turn.outputs.go == 'true'
         run: pip install -r requirements-news.txt
 
       - name: Install ffmpeg
+        if: steps.turn.outputs.go == 'true'
         # Status videos are trimmed to 90 seconds and re-encoded
         run: command -v ffmpeg >/dev/null || (sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg)
 
       - name: Wait for WhatsApp
+        if: steps.turn.outputs.go == 'true'
         run: |
           # Render's free plan sleeps; this wakes it so it is ready when its turn comes
           for i in $(seq 1 30); do
@@ -157,6 +173,7 @@ jobs:
           echo "::warning::WhatsApp session did not reach WORKING in time"
 
       - name: Restore what earlier runs posted
+        if: steps.turn.outputs.go == 'true'
         # Each run starts on a fresh machine; the posted-story list (30 days) is kept in the
         # Actions cache, so a Status deleted on the phone is not posted again
         uses: actions/cache/restore@v4
@@ -167,6 +184,7 @@ jobs:
             news-state-
 
       - name: Run bot
+        if: steps.turn.outputs.go == 'true'
         run: |
           if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.dry_run }}" = "true" ]; then
             python news_status_bot.py --dry-run
@@ -175,7 +193,7 @@ jobs:
           fi
 
       - name: Save what this run posted
-        if: always()
+        if: always() && steps.turn.outputs.go == 'true'
         uses: actions/cache/save@v4
         with:
           path: /tmp/news-state

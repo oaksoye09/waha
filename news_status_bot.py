@@ -60,6 +60,52 @@ def log(message: str) -> None:
     print(f"[news-status] {message}", flush=True)
 
 
+# Broken Turkish characters: UTF-8 bytes read as Latin-1/Windows-1252 ("Ä±" for "ı", "ÅŸ" for "ş", "â€™" for "’")
+_MOJIBAKE_RUN = re.compile("[Â-Åâ][\u0080-¿ŒœŠšŸŽžƒˆ˜–-™]+")
+
+
+def _fix_mojibake_run(match: re.Match) -> str:
+    run = match.group()
+    for encoding in ("cp1252", "latin-1"):
+        try:
+            return run.encode(encoding).decode("utf-8")
+        except (UnicodeEncodeError, UnicodeDecodeError):
+            continue
+    return run
+
+
+def fix_text(text: str) -> str:
+    """Undo double HTML escaping (&amp;#039;) and UTF-8 read as Latin-1, so Turkish letters show correctly."""
+    if not text:
+        return text or ""
+    for _ in range(3):
+        unescaped = html.unescape(text)
+        if unescaped == text:
+            break
+        text = unescaped
+    return _MOJIBAKE_RUN.sub(_fix_mojibake_run, text)
+
+
+def _decode_html(raw: bytes, content_type: str = "") -> str:
+    """Decode a page with its declared charset; Turkish sites in Windows-1254 lose their letters as UTF-8."""
+    try:
+        return raw.decode("utf-8")
+    except UnicodeDecodeError:
+        pass
+    declared = re.search(r"charset=[\"']?([\w-]+)", content_type or "", re.IGNORECASE)         or re.search(rb"<meta[^>]+charset=[\"']?([\w-]+)", raw[:4096], re.IGNORECASE)
+    names = []
+    if declared:
+        value = declared.group(1)
+        names.append(value.decode("ascii", "ignore") if isinstance(value, bytes) else value)
+    names += ["cp1254", "iso-8859-9"]
+    for name in names:
+        try:
+            return raw.decode(name)
+        except (LookupError, UnicodeDecodeError):
+            continue
+    return raw.decode("utf-8", errors="replace")
+
+
 def _contains_news_term(text: str, term: str) -> bool:
     normalized = unicodedata.normalize("NFC", term.casefold()).strip()
     if not normalized:
@@ -299,7 +345,7 @@ def _x_json_unescape(value: str) -> str:
         decoded = decoded.replace("\\n", "\n").replace("\\r", "\r").replace("\\t", "\t")
         if decoded == previous:
             break
-    return decoded
+    return fix_text(decoded)
 
 
 def is_gusholder_roundup(text: str) -> bool:
@@ -551,7 +597,7 @@ def _page_head(article_url: str) -> str | None:
             response.close()
     except Exception:
         return None
-    return head.decode("utf-8", errors="ignore")
+    return _decode_html(head, response.headers.get("Content-Type", ""))
 
 
 def page_description(article_url: str) -> str:
@@ -564,7 +610,7 @@ def page_description(article_url: str) -> str:
             continue
         found = re.search(r"""content\s*=\s*"([^"]+)"|content\s*=\s*'([^']+)'""", meta, re.IGNORECASE)
         if found:
-            return html.unescape(found.group(1) or found.group(2)).strip()
+            return fix_text(found.group(1) or found.group(2)).strip()
     return ""
 
 
@@ -619,11 +665,11 @@ def page_paragraphs(article_url: str, max_bytes: int = 900 * 1024) -> str:
             response.close()
     except Exception:
         return ""
-    page = raw.decode("utf-8", errors="ignore")
+    page = _decode_html(raw, response.headers.get("Content-Type", ""))
     page = re.sub(r"(?is)<(script|style|noscript|nav|footer|header|aside|form)\b.*?</\1>", " ", page)
     paragraphs = []
     for block in re.findall(r"(?is)<p\b[^>]*>(.*?)</p>", page):
-        text = re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]*>", " ", block))).strip()
+        text = re.sub(r"\s+", " ", fix_text(re.sub(r"<[^>]*>", " ", block))).strip()
         if len(text) >= 60 and not _JUNK_PARAGRAPH.search(text):
             paragraphs.append(text)
         if len(" ".join(paragraphs)) > STORY_DETAILS_HARD_MAX:
@@ -823,7 +869,8 @@ def make_story(entry: dict, source: str) -> Story | None:
         return None
     if is_adult(f"{title} {entry.get('summary', entry.get('description', ''))}"):
         return None
-    summary = html.unescape(re.sub(r"<[^>]*>", " ", str(entry.get("summary", entry.get("description", "")))))
+    title = fix_text(title)
+    summary = fix_text(re.sub(r"<[^>]*>", " ", str(entry.get("summary", entry.get("description", "")))))
     text = unicodedata.normalize("NFC", f"{title} {summary}").casefold()
     video = find_video(entry)
     score = 0

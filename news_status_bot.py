@@ -1451,7 +1451,11 @@ def post_story(story: Story, session: str, h: dict[str, str], recipients: list[s
         # User's rule: no headline-only news; the next story gets its turn
         log(f"no article text found for the caption; skipping headline-only story; source={story.source}")
         return False
-    cities = story_cities(story, details)
+    try:
+        cities = story_cities(story, details)
+    except Exception as exc:  # the city line is optional; never lose a post over it
+        log(f"city lookup failed ({type(exc).__name__}); posting without it")
+        cities = []
     if cities:
         # User's rule: name the city when the news has one
         attribution = f"\U0001F4CD {', '.join(cities)}\n{attribution}"

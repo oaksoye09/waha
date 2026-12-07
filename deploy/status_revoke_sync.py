@@ -151,7 +151,10 @@ def bot_beat(bot: str) -> dict:
     with bot_lock:
         beats = _read_json(BEATS_FILE)
         beats[bot] = time.time()
-        _write_json(BEATS_FILE, beats)
+        try:
+            _write_json(BEATS_FILE, beats)
+        except OSError as exc:
+            log(f"could not save bot beats: {type(exc).__name__}")
         return beats
 
 
@@ -163,7 +166,11 @@ def bot_claim(bot: str, url: str, title: str) -> tuple[bool, dict]:
             if key == url or (title and same_event(title, value.get("title", ""))):
                 return False, {"by": value.get("bot"), "title": value.get("title"), "url": key}
         claims[url] = {"bot": bot, "title": title, "time": time.time()}
-        _write_json(CLAIMS_FILE, claims)
+        try:
+            _write_json(CLAIMS_FILE, claims)
+        except OSError as exc:
+            # Still grant it: the bots' own Status-history checks remain as a fallback
+            log(f"could not save story claim: {type(exc).__name__}")
         return True, {"by": bot}
 
 

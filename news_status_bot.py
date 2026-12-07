@@ -795,13 +795,17 @@ def _read_state(path: str) -> dict[str, dict]:
 def _write_state(path: str, records: dict[str, dict]) -> None:
     if not path:
         return
-    directory = os.path.dirname(path)
-    if directory:
-        os.makedirs(directory, exist_ok=True)
-    temporary = path + ".tmp"
-    with open(temporary, "w", encoding="utf-8") as file:
-        json.dump(records, file, ensure_ascii=False)
-    os.replace(temporary, path)
+    # A full or read-only disk must not crash a run after the Status was already posted
+    try:
+        directory = os.path.dirname(path)
+        if directory:
+            os.makedirs(directory, exist_ok=True)
+        temporary = path + ".tmp"
+        with open(temporary, "w", encoding="utf-8") as file:
+            json.dump(records, file, ensure_ascii=False)
+        os.replace(temporary, path)
+    except OSError as exc:
+        log(f"could not save posted-story state ({type(exc).__name__}); WhatsApp history still prevents repeats")
 
 
 def load_posted_urls(path: str) -> set[str]:

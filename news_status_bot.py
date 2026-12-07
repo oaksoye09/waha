@@ -68,6 +68,22 @@ def _contains_news_term(text: str, term: str) -> bool:
     return re.search(r"(?<!\w)" + re.escape(normalized) + r"(?!\w)", text, re.UNICODE) is not None
 
 
+# User's rule: no Turkish domestic politics (parties, ministers, parliament, elections).
+# Matched as word prefixes so Turkish suffixes count ("bakan" -> "bakanı", "bakanlığı").
+POLITICAL_TERMS = (
+    "akp", "ak parti", "chp", "mhp", "iyi parti", "dem parti", "hdp", "yeniden refah",
+    "zafer partisi", "deva partisi", "gelecek partisi", "erdoğan", "cumhurbaşkan", "bakan",
+    "tbmm", "meclis", "milletvekil", "belediye başkan", "kabine", "muhalefet", "iktidar",
+    "seçim", "genel başkan", "özgür özel", "bahçeli", "imamoğlu", "mansur yavaş",
+)
+
+
+def is_domestic_politics(story: "Story") -> bool:
+    # Turkish-aware lowercase: plain casefold turns "İ" into "i" + combining dot
+    text = f"{story.title} {story.summary}".replace("İ", "i").replace("I", "ı").lower()
+    return any(re.search(r"(?<!\w)" + re.escape(term), text) for term in POLITICAL_TERMS)
+
+
 def has_major_earthquake(text: str) -> bool:
     normalized = unicodedata.normalize("NFC", text).casefold()
     if not _contains_news_term(normalized, "deprem"):
@@ -1325,14 +1341,18 @@ def main_once(args: argparse.Namespace) -> int:
     unique = {canonical_url(story.link): story for story in stories}
     now = dt.datetime.now(dt.timezone.utc)
     stories = []
+    political = 0
     for story in unique.values():
         if not story.published:
+            continue
+        if is_domestic_politics(story):
+            political += 1
             continue
         age_minutes = max(0, (now - story.published).total_seconds() / 60)
         max_age_minutes = story_age_limit_minutes(story)
         if age_minutes <= max_age_minutes:
             stories.append(story)
-    log(f"parsed {len(stories)} eligible stories within priority windows")
+    log(f"parsed {len(stories)} eligible stories within priority windows; skipped {political} domestic political stories")
     if args.dry_run:
         for story in sorted(stories, key=lambda item: (story_priority(item), item.score, item.published), reverse=True)[:20]:
             print(json.dumps({"priority": story_priority(story), "score": story.score, "video": bool(story.video_url), "source": story.source, "title": story.title, "url": story.link, "published": story.published.isoformat()}, ensure_ascii=True))

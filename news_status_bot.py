@@ -1206,15 +1206,27 @@ _jitter_done = False
 # claims a story there before posting it (/bot/claim).
 BOT_ROLE = os.getenv("BOT_ROLE", "").strip().lower()
 COORDINATOR_URL = os.getenv("COORDINATOR_URL", "").rstrip("/")
-BOT_ORDER = ("pc", "oracle", "fly")
-# A bot counts as active this long after its last report: the PC and Fly bots poll every
-# minute, the GitHub (Oracle) bot every 15 minutes
-BEAT_TIMEOUT_MINUTES = {"pc": 5, "oracle": 25, "fly": 5}
+# User's order: PC Docker first, then Oracle (the GitHub bot posting through Oracle's WAHA),
+# then Fly, then Render (a GitHub job posting through Render's WAHA)
+BOT_ORDER = ("pc", "oracle", "fly", "render")
+# Every bot scans every 15 minutes at the same clock minutes; one missed scan is tolerated
+BEAT_TIMEOUT_MINUTES = {"pc": 25, "oracle": 25, "fly": 25, "render": 25}
+# Same scan times for every bot (GitHub is dispatched by Oracle at :00/:15/:30/:45)
+POLL_AT_MINUTES = [int(m) for m in os.getenv("NEWS_POLL_AT_MINUTES", "0,15,30,45").split(",") if m.strip().isdigit()]
+FLY_PING_URL = os.getenv("FLY_PING_URL", "https://waha-bvu8zw.fly.dev/ping")
 # Without the coordinator, a standby bot posts only when nobody has posted for this long
 FALLBACK_QUIET_MINUTES = 60
 # When the Oracle server is down altogether, the GitHub bot cannot post either (it posts
 # through Oracle's WAHA), so Fly takes over once nobody has posted for this long
-ORACLE_DOWN_QUIET_MINUTES = 10
+# (and nobody posted for longer than the regular interval, so the PC is off too)
+ORACLE_DOWN_QUIET_MINUTES = float(os.getenv("ORACLE_DOWN_QUIET_MINUTES", "150"))
+
+
+def fly_server_down() -> bool:
+    try:
+        return requests.get(FLY_PING_URL, timeout=20).status_code >= 500
+    except Exception:
+        return True
 
 
 def oracle_server_down() -> bool:
@@ -1253,9 +1265,13 @@ def my_turn(last_posted: float | None) -> bool:
             return True
         minutes_quiet = float("inf") if last_posted is None else (time.time() - last_posted) / 60
         if oracle_server_down():
-            # Oracle is down: its bot cannot post, so Fly takes over (after the PC, if it is posting)
+            # Oracle is down: its bot cannot post, so Fly takes over (once the PC has gone quiet too),
+            # and Render only when Fly is down as well
             if BOT_ROLE == "fly" and minutes_quiet >= ORACLE_DOWN_QUIET_MINUTES:
                 log(f"Oracle server unreachable and no Status for {minutes_quiet:.0f} min; the fly bot takes over")
+                return True
+            if BOT_ROLE == "render" and minutes_quiet >= ORACLE_DOWN_QUIET_MINUTES and fly_server_down():
+                log(f"Oracle and Fly unreachable and no Status for {minutes_quiet:.0f} min; the render bot takes over")
                 return True
             log(f"Oracle server unreachable; the {BOT_ROLE} bot stands by")
             return False
@@ -1596,6 +1612,18 @@ def post_story(story: Story, session: str, h: dict[str, str], recipients: list[s
     return False
 
 
+def seconds_until_next_poll() -> float:
+    """Seconds until the next scan minute (e.g. :00, :15, :30, :45) on the wall clock."""
+    now = dt.datetime.now(dt.timezone.utc)
+    for hour_offset in (0, 1):
+        base = now.replace(minute=0, second=0, microsecond=0) + dt.timedelta(hours=hour_offset)
+        for minute in sorted(POLL_AT_MINUTES):
+            candidate = base + dt.timedelta(minutes=minute)
+            if candidate > now:
+                return (candidate - now).total_seconds()
+    return 900.0
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--dry-run", action="store_true")
@@ -1604,14 +1632,20 @@ def main() -> int:
     parser.add_argument("--interval", type=int, default=int(os.getenv("NEWS_POLL_SECONDS", "60")))
     args = parser.parse_args()
     if args.loop:
-        next_poll = time.monotonic()
+        if POLL_AT_MINUTES:
+            log(f"scanning at minutes {POLL_AT_MINUTES} of every hour, like the other bots")
+        else:
+            next_poll = time.monotonic()
         while True:
+            if POLL_AT_MINUTES:
+                time.sleep(seconds_until_next_poll())
             try:
                 main_once(args)
             except Exception as exc:
                 log(f"poll failed; next poll remains scheduled ({type(exc).__name__}: {exc})")
-            next_poll = max(next_poll + max(1, args.interval), time.monotonic())
-            time.sleep(max(0, next_poll - time.monotonic()))
+            if not POLL_AT_MINUTES:
+                next_poll = max(next_poll + max(1, args.interval), time.monotonic())
+                time.sleep(max(0, next_poll - time.monotonic()))
     return main_once(args)
 
 

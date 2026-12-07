@@ -31,7 +31,7 @@ jobs:
     env:
       # Posting goes through the Oracle WAHA: it never sleeps, unlike Render's free plan
       WAHA_URL: https://92-6-28-88.sslip.io
-      # Second in the bot order (PC -> Oracle/GitHub -> Fly): posts only while the PC bot is off
+      # Second in the bot order (PC -> Oracle/GitHub -> Fly -> Render): posts only while the PC bot is off
       BOT_ROLE: oracle
       COORDINATOR_URL: https://hook.92-6-28-88.sslip.io
       WAHA_SESSION: ${{ vars.WAHA_SESSION || 'default' }}
@@ -101,3 +101,82 @@ jobs:
         with:
           path: /tmp/news-state
           key: news-state-${{ github.run_id }}
+
+  post-render:
+    if: github.repository == 'oaksoye09/waha'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      # Last in the bot order: posts through Render's WAHA only when the PC, Oracle and Fly bots are all off
+      WAHA_URL: https://waha-quyx.onrender.com
+      BOT_ROLE: render
+      COORDINATOR_URL: https://hook.92-6-28-88.sslip.io
+      WAHA_SESSION: ${{ vars.WAHA_SESSION || 'default' }}
+      # Publishing stays off until the repository variable is set to "true"
+      WAHA_STATUS_ENABLED: ${{ vars.WAHA_STATUS_ENABLED || 'false' }}
+      # Normal stories post once they are 135 minutes old; runs are 15 minutes apart, so allow a wider window
+      MAX_RSS_NORMAL_AGE_MINUTES: '165'
+      POSTED_URLS_FILE: /tmp/news-state/posted-urls.json
+      # X refuses GitHub's servers; X pages are fetched through the Oracle server
+      X_PROXY_URL: https://x.92-6-28-88.sslip.io
+      MAX_STORY_AGE_HOURS: ${{ vars.MAX_STORY_AGE_HOURS || '36' }}
+      MIN_POST_INTERVAL_MINUTES: ${{ vars.MIN_POST_INTERVAL_MINUTES || '135' }}
+      # Oracle dispatches this workflow every 15 minutes, so only a run with "force" skips the interval
+      IGNORE_POST_INTERVAL: ${{ inputs.force == true }}
+      FEEDS_FILE: feeds.txt
+      WAHA_API_KEY: ${{ secrets.WAHA_API_KEY }}
+      # The main list plus WAHA_STATUS_BLOCKLIST_EXTRA, so numbers can be added without retyping the list
+      WAHA_STATUS_BLOCKLIST: ${{ secrets.WAHA_STATUS_BLOCKLIST }},${{ secrets.WAHA_STATUS_BLOCKLIST_EXTRA }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: requirements-news.txt
+
+      - name: Install dependencies
+        run: pip install -r requirements-news.txt
+
+      - name: Install ffmpeg
+        # Status videos are trimmed to 90 seconds and re-encoded
+        run: command -v ffmpeg >/dev/null || (sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg)
+
+      - name: Wait for WhatsApp
+        run: |
+          # Render's free plan sleeps; this wakes it so it is ready when its turn comes
+          for i in $(seq 1 30); do
+            status=$(curl -s -m 30 -H "X-Api-Key: ${WAHA_API_KEY}" "${WAHA_URL}/api/sessions/${WAHA_SESSION}" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("status",""))' 2>/dev/null || true)
+            echo "session: ${status:-waking}"
+            [ "${status}" = "WORKING" ] && exit 0
+            sleep 10
+          done
+          echo "::warning::WhatsApp session did not reach WORKING in time"
+
+      - name: Restore what earlier runs posted
+        # Each run starts on a fresh machine; the posted-story list (30 days) is kept in the
+        # Actions cache, so a Status deleted on the phone is not posted again
+        uses: actions/cache/restore@v4
+        with:
+          path: /tmp/news-state
+          key: news-state-render-${{ github.run_id }}
+          restore-keys: |
+            news-state-
+
+      - name: Run bot
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.dry_run }}" = "true" ]; then
+            python news_status_bot.py --dry-run
+          else
+            python news_status_bot.py
+          fi
+
+      - name: Save what this run posted
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: /tmp/news-state
+          key: news-state-render-${{ github.run_id }}

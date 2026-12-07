@@ -133,15 +133,15 @@ def headline_similarity(left: str, right: str) -> float:
 
 
 def story_priority(story: Story) -> int:
-    # User's order: X pages before RSS, and within each a video before anything else
-    if is_immediate_story(story):
-        return 5
+    # User's order: X pages and videos first, then breaking RSS, then other RSS
     from_x = story.source.startswith("x.com/")
     if from_x and story.video_url:
-        return 4
+        return 5
     if from_x:
-        return 3
+        return 4
     if story.video_url:
+        return 3
+    if is_immediate_story(story):
         return 2
     return 1
 
@@ -447,8 +447,8 @@ def find_image(entry: dict) -> str | None:
     return None
 
 
-def page_image(article_url: str) -> str | None:
-    """The article page's own share photo (og:image / twitter:image), for feeds that send no image."""
+def _page_head(article_url: str) -> str | None:
+    """The article page's <head> HTML, or None when it cannot be fetched."""
     try:
         response = requests.get(article_url, headers={"User-Agent": "Mozilla/5.0 (compatible; WahaNewsStatusBot/1.0)"}, timeout=(10, 20), stream=True)
         try:
@@ -464,7 +464,53 @@ def page_image(article_url: str) -> str | None:
             response.close()
     except Exception:
         return None
-    text = head.decode("utf-8", errors="ignore")
+    return head.decode("utf-8", errors="ignore")
+
+
+def page_description(article_url: str) -> str:
+    """The article page's own summary (og:description / description), or ''."""
+    text = _page_head(article_url)
+    if not text:
+        return ""
+    for meta in re.findall(r"<meta\b[^>]*>", text, re.IGNORECASE):
+        if not re.search(r"""(?:property|name)\s*=\s*["'](?:og:description|twitter:description|description)["']""", meta, re.IGNORECASE):
+            continue
+        found = re.search(r"""content\s*=\s*"([^"]+)"|content\s*=\s*'([^']+)'""", meta, re.IGNORECASE)
+        if found:
+            return html.unescape(found.group(1) or found.group(2)).strip()
+    return ""
+
+
+STORY_DETAILS_MAX_CHARS = 350
+
+
+def story_details(story: Story) -> str:
+    """A few sentences about the story for the caption, so a teaser headline is not posted alone."""
+    if story.source.startswith("x.com/"):
+        return ""  # the tweet text is already the title
+    title_words = set(re.findall(r"\w+", story.title.casefold()))
+
+    def useful(text: str) -> str:
+        text = re.sub(r"\s+", " ", text).strip()
+        words = re.findall(r"\w+", text.casefold())
+        # Too short, or only repeats the headline
+        if len(text) < 40 or (words and sum(word in title_words for word in words) / len(words) > 0.8):
+            return ""
+        return text
+
+    details = useful(story.summary) or useful(page_description(story.link))
+    if len(details) > STORY_DETAILS_MAX_CHARS:
+        cut = details[:STORY_DETAILS_MAX_CHARS]
+        sentence_end = max(cut.rfind(". "), cut.rfind("! "), cut.rfind("? "))
+        details = cut[:sentence_end + 1] if sentence_end > 120 else cut.rsplit(" ", 1)[0] + "…"
+    return details
+
+
+def page_image(article_url: str) -> str | None:
+    """The article page's own share photo (og:image / twitter:image), for feeds that send no image."""
+    text = _page_head(article_url)
+    if not text:
+        return None
     for meta in re.findall(r"<meta\b[^>]*>", text, re.IGNORECASE):
         if not re.search(r"""(?:property|name)\s*=\s*["'](?:og:image(?::secure_url)?|twitter:image(?::src)?)["']""", meta, re.IGNORECASE):
             continue
@@ -1232,6 +1278,9 @@ def post_story(story: Story, session: str, h: dict[str, str], recipients: list[s
         attribution = f"@{handle} | {page_name}\n{story.link}"
     else:
         attribution = f"{story.source}\n{story.link}"
+    details = story_details(story)
+    if details:
+        attribution = f"{details}\n\n{attribution}"
     caption = attribution
     if story.video_url:
         try:
@@ -1415,11 +1464,15 @@ def main_once(args: argparse.Namespace) -> int:
     batches = []
     if breaking:
         log(f"{len(breaking)} breaking stories; posting without waiting for the interval")
-        # Breaking stories with a video first, then an image, then text-only ones
-        breaking.sort(key=lambda item: (bool(item.video_url), bool(item.video_url or item.image_url)), reverse=True)
+        # X and video stories first, then those with an image, then text-only ones
+        breaking.sort(key=lambda item: (story_priority(item), bool(item.video_url or item.image_url)), reverse=True)
         batches.append(breaking[:5])
     if normal:
-        batches.append(normal[:5])
+        # A due X post or video goes before breaking RSS news (user's order)
+        if breaking and story_priority(normal[0]) > story_priority(breaking[0]):
+            batches.insert(0, normal[:5])
+        else:
+            batches.append(normal[:5])
     text_ok = bool(breaking) and not too_soon(last_posted, "BREAKING_TEXT_MIN_INTERVAL_MINUTES")
     for batch in batches:
         # Stories with their own image or video first; then the best story

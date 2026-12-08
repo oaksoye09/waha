@@ -1,6 +1,6 @@
 # SON DAKİKA HABER MERKEZİ — ANA GÖREV YAZISI (TAM SÜRÜM)
 
-> Bu dosya haber botunun **kural kitabıdır**. Kod ile bu yazı çeliştiğinde bu yazı esas alınır ve kod buna göre düzeltilir.
+> Bu dosya haber botunun **kural kitabıdır** ve paylaşımlarda **esas görevdir**. Esas görev şunlardan oluşur: kullanıcının bu uzun promptu, iki koruma kuralı (anında paylaşımlar arası en az 30 dakika; anında paylaşımlar sayacı sıfırlamaz) ve **4 saat 15 dakika** kuralı. Kod ile bu yazı çeliştiğinde bu yazı esas alınır ve kod buna göre düzeltilir.
 >
 > - İlk sürüm: kullanıcının 8 Aralık 2026 tarihli uzun promptu.
 > - Güncelleme: 8 Aralık 2026. Paylaşım aralığı **4 saat 15 dakika** yapıldı; aynı gün konuşulan kurallar metne işlendi (bkz. Bölüm 0 ve 11). Siyasi haber yasağı kaldırıldı.
@@ -18,7 +18,9 @@
 | Çok önemli son dakika | Terör saldırısı, savaş, büyük afet, **5 ve üzeri** can kaybı, **5 ve üzeri büyüklükte** deprem. Tek ve taze bir olay olmalı. Sayılmayanlar: dava, duruşma, yıl dönümü, anma haberleri; zaman içinde biriken toplamlar ("bu yana", "bugüne kadar", "toplam", "bu yıl"); soru veya analiz haberleri ("neden artıyor?", rapor, istatistik). |
 | Kural 1 (koruma) | Anında paylaşımlar arasında **en az 30 dakika** olur. |
 | Kural 2 (koruma) | Anında paylaşımlar normal paylaşım **sayacını sıfırlamaz**. |
-| Normal sıradaki sıra | 1) X'ten videolu haberler, 2) son dakika RSS haberleri, 3) diğer RSS haberleri, 4) X'teki videosuz paylaşımlar. |
+| Video önceliği | **Öncelik her zaman videolu haberlerdedir.** Anında paylaşımlarda da normal sırada da videolu haber videosuzun önüne geçer. |
+| Normal sıradaki sıra | 1) X'ten videolu haberler, 2) RSS'ten videolu haberler, 3) son dakika RSS haberleri, 4) diğer RSS haberleri, 5) X'teki videosuz paylaşımlar. |
+| Önem puanı | Her haber Bölüm 8'deki 100 puanlık ölçüyle puanlanır. **Anında paylaşım için en az 75 (Yüksek)**, **normal paylaşım için en az 60 (Orta)** gerekir. Altındaki haberler paylaşılmaz. |
 | Geriye dönük tarama | X sayfaları **24 saat**, son dakika RSS **2 saat**, diğer RSS **30 dakika**. |
 | Kaynak kontrolü | Her **15 dakikada** bir (saat başı :00, :15, :30, :45). |
 | Video | Her parça en fazla **90 saniye**; uzun video sırayla bölünür, parçalar art arda paylaşılır (en fazla 5 parça). |
@@ -494,6 +496,15 @@ Puan aralıkları:
 
 Kategori öncelikleri sabittir. Puanı yüksek diye sıradan bir RSS haberi, öncelikli komik X videolarının önüne geçemez.
 
+**Uygulanan eşikler:** Anında paylaşım (komik, viral, tepki çeken ve çok önemli son dakika) için en az **75**; 4 saat 15 dakikalık normal paylaşım için en az **60**. Eşiği geçen haber yoksa paylaşım yapılmaz, yeni içerik beklenir.
+
+**Puanın kodda hesaplanışı:**
+- Güncellik (25): 1 saate kadar 25, 3 saate kadar 22, 6 saate kadar 18, 12 saate kadar 14, daha eski 10.
+- Sosyal ilgi (25): komik/viral 22, tepki çeken 18; X'te izlenme sayısı yüksekse 25'e kadar; X videosu en az 12; çok önemli son dakika en az 18 (herkesi ilgilendirir). "Viral" kelimesi tek başına sayılmaz ("viral enfeksiyon" gibi); "viral oldu / viral olan" sayılır.
+- Haber değeri (20): çok önemli son dakika 20; asayiş, afet ve son dakika 15; komik/viral 12; diğer 10.
+- Güvenilirlik (20): RSS kaynağı 16, X hesabı 12; aynı olayı başka bir kaynak da veriyorsa +4.
+- Görsel ve video (10): video 10, görsel 6, hiçbiri 0.
+
 Güvenilirlik zorunlu bir yayın şartıdır. Viral etki gerçeklik kontrolünü geçersiz kılamaz.
 
 ## 9. WHATSAPP DURUMU İÇERİK KURALLARI
@@ -571,7 +582,8 @@ Kurallar:
 - Eski haberleri tekrar paylaşma.
 - Yeni içerik gelene kadar bekle.
 - Kontroller 15 dakikada bir devam etsin.
-- Birden fazla haber varsa sırayla seç: X'ten videolu haber, yoksa son dakika, yoksa diğer RSS.
+- Birden fazla haber varsa sırayla seç: X'ten videolu haber, yoksa RSS'ten videolu haber, yoksa son dakika, yoksa diğer RSS. Öncelik her zaman videolu haberlerdedir.
+- Puanı 60'ın altındaki haber normal sırada paylaşılmaz.
 - Aynı grup içinde puanı ve güvenilirliği yüksek olanı seç.
 - Başarısız gönderim başarılı olarak kaydedilmesin.
 - Sistem yeniden başlatıldığında zamanlayıcı sıfırlanmasın.
@@ -583,6 +595,8 @@ Aşağıdakiler 4 saat 15 dakikalık aralığı beklemeden anında paylaşılabi
 
 1. **Komik, komik emojili, viral, sosyal medyada ilgi gören ve tepki çeken içerikler.**
 2. **Çok önemli son dakika haberleri:** terör saldırısı, savaş, büyük afet, 5 ve üzeri can kaybı, 5 ve üzeri büyüklükte deprem. Haber en fazla 30 dakikalık, tek ve taze bir olay olmalıdır. Dava, duruşma, mahkeme, yıl dönümü, anma ve geçmiş olay haberleri; aylar içinde biriken toplam sayılar ("1 Nisan'dan bu yana 6 kişi"); soru ve analiz haberleri ("neden artıyor?") bu gruba girmez.
+
+Anında paylaşılacak haberin önem puanı en az **75** olmalıdır. Birden fazla aday varsa önce videolu olan, sonra puanı yüksek olan seçilir.
 
 Değişmez koruma kuralları (kullanıcı onaylı):
 
@@ -982,6 +996,8 @@ Bütün sistemler hazır olmadan kesintisiz çalışma garantisi verme.
 30. Güncelleme sonrası sistem çalışır durumda değilse geri alma veya yedek sisteme geçiş uygulanır.
 31. Hiçbir platform test edilmeden sağlıklı kabul edilmez.
 32. Hiçbir haber, kaynak, görsel, video veya olay bilgisi uydurulmaz.
+33. Öncelik her zaman videolu haberlerdedir.
+34. Anında paylaşım için önem puanı en az 75, normal paylaşım için en az 60 olmalıdır.
 
 ## SİSTEMİN NİHAİ HEDEFİ
 

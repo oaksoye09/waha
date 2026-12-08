@@ -223,7 +223,7 @@ RSS_NORMAL_DELAY_MINUTES = int(os.getenv("RSS_NORMAL_DELAY_MINUTES", "0"))
 VIRAL_X_VIEWS = int(os.getenv("VIRAL_X_VIEWS", "50000"))
 
 # Signs that something caught on in social media (not just any "record" or "trend")
-SOCIAL_VIRAL_WORDS = ("viral", "sosyal medyada", "sosyal medyanın gündem", "gündem oldu", "gündem yarattı", "ilgi gördü",
+SOCIAL_VIRAL_WORDS = ("viral ol", "viral hal", "sosyal medyada", "sosyal medyanın gündem", "gündem oldu", "gündem yarattı", "ilgi gördü",
                       "yoğun ilgi", "çok konuşuldu", "izlenme rekoru", "paylaşım rekoru", "milyonlarca kez izlendi", "beğeni yağdı",
                       "gündemden düşmüyor", "yorum yağmuruna", "kullanıcıların ilgisini", "şaşkına çevirdi", "ilginç anlar")
 # Police, public order and security (user's 3rd priority)
@@ -315,15 +315,68 @@ def is_instant_social(story: Story) -> bool:
 
 
 def queue_rank(story: Story) -> int:
-    """User's posting order: X videos first, then breaking RSS news, then other RSS; X posts without a video last."""
+    """User's posting order: video stories always first (X, then RSS), then breaking RSS news,
+    then other RSS; X posts without a video last."""
     from_x = story.source.startswith("x.com/")
     if from_x and story.video_url:
+        return 4
+    if story.video_url:
         return 3
     if from_x:
         return 0
     if is_immediate_story(story):
         return 2
     return 1
+
+
+# Rule book section 8: 100-point importance score. Instant posts need a high score,
+# regular posts at least a medium one; stories below are not posted at all.
+INSTANT_MIN_SCORE = int(os.getenv("INSTANT_MIN_SCORE", "75"))
+NORMAL_MIN_SCORE = int(os.getenv("NORMAL_MIN_SCORE", "60"))
+
+
+def importance_score(story: Story, pool: list[Story] | None = None) -> int:
+    """Güncellik 25 + sosyal ilgi 25 + haber değeri 20 + güvenilirlik 20 + görsel/video 10."""
+    text = _text_of(story)
+    from_x = story.source.startswith("x.com/")
+    # Güncellik (25): how fresh the story is
+    age_minutes = max(0.0, (dt.datetime.now(dt.timezone.utc) - story.published).total_seconds() / 60) if story.published else 24 * 60
+    freshness = 25 if age_minutes <= 60 else 22 if age_minutes <= 180 else 18 if age_minutes <= 360 else 14 if age_minutes <= 720 else 10
+    # Sosyal ilgi ve viral etki (25)
+    funny = any(_contains_news_term(text, word) for word in FUNNY_WORDS) or any(char in FUNNY_EMOJIS for char in text)
+    viral = any(_contains_news_term(text, word) for word in SOCIAL_VIRAL_WORDS)
+    reaction = any(_contains_news_term(text, word) for word in REACTION_WORDS)
+    social = 0
+    if funny or viral:
+        social = 22
+    elif reaction:
+        social = 18
+    if from_x and story.views:
+        social = max(social, 25 if story.views >= VIRAL_X_VIEWS else 18 if story.views >= VIRAL_X_VIEWS // 5 else 10)
+    elif from_x and story.video_url:
+        social = max(social, 12)
+    # Haber değeri (20); very important breaking news also concerns everyone (social interest)
+    if is_breaking(story):
+        value = 20
+        social = max(social, 18)
+    elif any(_contains_news_term(text, word) for word in POLICE_WORDS + VIOLENCE_WORDS + DISASTER_WORDS) or is_immediate_story(story):
+        value = 15
+    elif funny or viral or reaction:
+        value = 12
+    else:
+        value = 10
+    # Güvenilirlik (20): RSS outlets above X accounts; +4 when another source reports the same event
+    reliability = 12 if from_x else 16
+    if pool and any(other is not story and other.source != story.source and same_event(story.title, other.title) for other in pool):
+        reliability += 4
+    # Görsel ve video etkisi (10)
+    media = 10 if story.video_url else 6 if story.image_url else 0
+    return min(100, freshness + social + value + reliability + media)
+
+
+def video_first_key(story: Story, pool: list[Story] | None = None):
+    """Sort key: videos first, then importance score."""
+    return (bool(story.video_url), importance_score(story, pool), story.score)
 
 
 _TR_CHARS = set("çğıöşüÇĞİÖŞÜ")
@@ -1900,23 +1953,36 @@ def main_once(args: argparse.Namespace) -> int:
     if not novel:
         log("all eligible stories match a posted URL or same-news headline; suppressing duplicates")
         return 0
+    # Rule book (GOREV-Haber-Merkezi.md) is the bot's main task:
+    # - video stories always first; then breaking RSS, then other RSS
+    # - funny/viral/reaction stories and very important breaking news go out at once (score >= INSTANT_MIN_SCORE),
+    #   at least 30 minutes apart, without resetting the 4h15m timer
+    # - everything else goes out every 4h15m (score >= NORMAL_MIN_SCORE)
+    scores: dict[int, int] = {}
+
+    def score_of(item: Story) -> int:
+        if id(item) not in scores:
+            scores[id(item)] = importance_score(item, novel)
+        return scores[id(item)]
+
     novel.sort(key=lambda item: (queue_rank(item), story_priority(item), item.score, item.published), reverse=True)
-    # Only verified life-safety breaking news skips the regular interval (2h15m).
-    # Funny/viral X videos come first in the queue but wait for the interval like everything else
-    # (user's prompt of 2026-12-08: the emergency exception is never used for viral content).
-    # User's rule (2026-12-08): funny, funny-emoji, viral, "got attention / drew reactions" stories and
-    # very important breaking news go out at once (30 min apart at least); everything else waits 4h15m.
-    priority = [story for story in novel if is_instant_social(story)] if not too_soon(last_posted, "PRIORITY_MIN_INTERVAL_MINUTES") else []
-    breaking = [story for story in novel if is_breaking(story) and story not in priority] if EMERGENCY_IMMEDIATE else []
-    # Counted from the last normal post (an emergency post does not push the queue back),
+    instant_due = not too_soon(last_posted, "PRIORITY_MIN_INTERVAL_MINUTES")
+    priority = [story for story in novel if is_instant_social(story) and score_of(story) >= INSTANT_MIN_SCORE] if instant_due else []
+    breaking = [story for story in novel if is_breaking(story) and story not in priority and score_of(story) >= INSTANT_MIN_SCORE] if EMERGENCY_IMMEDIATE else []
+    priority.sort(key=lambda item: (bool(item.video_url), score_of(item), item.score), reverse=True)
+    # Counted from the last normal post (an instant post does not push the queue back),
     # but never less than 30 minutes after any post so the Status is not flooded
     normal_due = (not too_soon(last_normal_post_time(state_path, last_posted), "MIN_POST_INTERVAL_MINUTES")
                   and not too_soon(last_posted, "NORMAL_AFTER_ANY_POST_MINUTES"))
-    normal = [story for story in novel if story not in breaking and story not in priority and not normal_story_too_young(story)] if normal_due else []
+    normal = [story for story in novel if story not in breaking and story not in priority and not normal_story_too_young(story)
+              and score_of(story) >= NORMAL_MIN_SCORE] if normal_due else []
     if not priority and not breaking and not normal:
         if normal_due:
-            log("only young normal RSS stories remain; waiting until they are older")
+            log(f"no story reaches the importance score {NORMAL_MIN_SCORE}; waiting for new content")
         return 0
+    for label, group in (("very important", breaking[:3]), ("instant", priority[:3]), ("regular", normal[:3])):
+        for item in group:
+            log(f"candidate {label}: score={score_of(item)}/100; video={'yes' if item.video_url else 'no'}; source={item.source}")
     try:
         recipients = excluded_recipients(session, h)
     except Exception as exc:

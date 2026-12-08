@@ -111,14 +111,3 @@ https://beyazgazete.com/rss/guncel.xml
 https://www.krttv.com.tr/rss
 https://www.posta.com.tr/rss
 https://www.kamudanhaber.net/rss
-# Devre dışı (2026-12-08 test): geçerli RSS vermiyor. Çalışır hâle gelirse başındaki "# " kaldırılır.
-# https://sondakika.haber7.com/rss  (bağlantı kurulamıyor)
-# https://rss.haberler.com/  (RSS değil, haber öğesi yok)
-# https://www.evrensel.net/rss  (RSS değil, haber öğesi yok)
-# https://www.veryansintv.com/feed  (HTTP 403)
-# https://www.iha.com.tr/rss  (RSS değil, haber öğesi yok)
-# https://www.voaturkce.com/api/  (bağlantı kurulamıyor)
-# https://www.sporx.com/rss.xml  (HTTP 404)
-# https://www.timeturk.com/rss/  (RSS değil, haber öğesi yok)
-# https://www.ulusgazetesi.com/rss.xml  (HTTP 404)
-# https://www.gazetevatan.com/rss  (HTTP 404)

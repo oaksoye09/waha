@@ -205,17 +205,17 @@ def story_priority(story: Story) -> int:
     return 1
 
 
-# User's rule (2026-12-08): one post every 4h15m wherever the bot runs, breaking news included
-os.environ.setdefault("MIN_POST_INTERVAL_MINUTES", "255")
+# User's rule (2026-12-08, night): other RSS every 6h15m wherever the bot runs
+os.environ.setdefault("MIN_POST_INTERVAL_MINUTES", "375")
 # Breaking news no longer skips the interval; set to "true" to post verified emergencies at once again
 EMERGENCY_IMMEDIATE = os.getenv("EMERGENCY_IMMEDIATE", "true").lower() == "true"
-# User's rule (2026-12-08, evening): each kind of story has its own timer, counted from this
+# User's rule (2026-12-08, night): each kind of story has its own timer, counted from this
 # bot's last post of the same kind:
-#   X page stories with a video ("important"): every 2h15m
-#   breaking RSS news: every 3h15m
-#   other RSS (and X posts without a video): every 4h15m (MIN_POST_INTERVAL_MINUTES)
-os.environ.setdefault("X_VIDEO_INTERVAL_MINUTES", "135")
-os.environ.setdefault("BREAKING_RSS_INTERVAL_MINUTES", "195")
+#   X page stories with a video ("important"): every 4h15m
+#   breaking RSS news: every 5h15m
+#   other RSS (and X posts without a video): every 6h15m (MIN_POST_INTERVAL_MINUTES)
+os.environ.setdefault("X_VIDEO_INTERVAL_MINUTES", "255")
+os.environ.setdefault("BREAKING_RSS_INTERVAL_MINUTES", "315")
 # Any two posts stay at least this far apart, whatever their kind, so the Status is not flooded
 os.environ.setdefault("ANY_POST_MIN_GAP_MINUTES", "30")
 # User's priority posts (X funny/viral/violent videos, "went viral" news) skip the 2h15m wait
@@ -2047,7 +2047,7 @@ def main_once(args: argparse.Namespace) -> int:
 
     novel.sort(key=lambda item: (queue_rank(item), story_priority(item), item.score, item.published), reverse=True)
     # User's rule (2026-12-08, evening): three separate timers, each counted from this bot's last
-    # post of the same kind: X videos 2h15m, breaking RSS 3h15m, other RSS 4h15m.
+    # post of the same kind: X videos 4h15m, breaking RSS 5h15m, other RSS 6h15m.
     # Any two posts stay ANY_POST_MIN_GAP_MINUTES apart; other RSS also keeps
     # NORMAL_AFTER_ANY_POST_MINUTES (2h15m) after any post.
     if too_soon(last_posted, "ANY_POST_MIN_GAP_MINUTES"):

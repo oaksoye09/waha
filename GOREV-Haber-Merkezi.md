@@ -4,7 +4,7 @@
 >
 > - İlk sürüm: kullanıcının 8 Aralık 2026 tarihli uzun promptu.
 > - Güncelleme: 8 Aralık 2026. Paylaşım aralığı **4 saat 15 dakika** yapıldı; aynı gün konuşulan kurallar metne işlendi (bkz. Bölüm 0 ve 11). Siyasi haber yasağı kaldırıldı.
-> - Güncelleme: 8 Aralık 2026 (öğleden sonra). Kullanıcının isteğiyle anında paylaşımlar arası süre **30 dakikadan 2 saat 15 dakikaya** çıkarıldı (`PRIORITY_MIN_INTERVAL_MINUTES=135`).
+> - Güncelleme: 8 Aralık 2026 (öğleden sonra). Kullanıcının isteğiyle anında paylaşımlar arası süre **30 dakikadan 2 saat 15 dakikaya** çıkarıldı (`PRIORITY_MIN_INTERVAL_MINUTES=135`). Aynı gün normal bir paylaşımın, herhangi bir paylaşımdan sonra beklediği süre de 30 dakikadan **2 saat 15 dakikaya** çıkarıldı (`NORMAL_AFTER_ANY_POST_MINUTES=135`).
 > - Bu yazı dört botun hepsinde geçerlidir ve her birinde bir kopyası bulunur: PC bot klasörü, GitHub `core` (Oracle ve Render botları buradan çalışır), Fly.io imajı (`/opt/newsbot/`), Oracle sunucusu (`/opt/waha/`).
 > - Geçerli olduğu yerler: PC (Docker + WAHA), Oracle Cloud, Fly.io, Render. Değişiklikler dördüne birden uygulanır.
 
@@ -589,7 +589,7 @@ Kurallar:
 - Aynı grup içinde puanı ve güvenilirliği yüksek olanı seç.
 - Başarısız gönderim başarılı olarak kaydedilmesin.
 - Sistem yeniden başlatıldığında zamanlayıcı sıfırlanmasın.
-- Normal paylaşım, herhangi bir paylaşımdan (anında paylaşımlar dahil) en az 30 dakika sonra yapılır.
+- Normal paylaşım, herhangi bir paylaşımdan (anında paylaşımlar dahil) en az **2 saat 15 dakika** (135 dakika) sonra yapılır.
 
 ### C. Anında paylaşım istisnası
 

@@ -15,7 +15,7 @@
 |---|---|
 | Normal paylaşım aralığı | **4 saat 15 dakika** (255 dakika). Son **normal** paylaşımdan itibaren sayılır. |
 | Anında paylaşılanlar | Komik, komik emojili, viral, sosyal medyada ilgi gören ve tepki çeken haberler; **çok önemli** son dakika haberleri. |
-| Çok önemli son dakika | Terör saldırısı, savaş, büyük afet, **5 ve üzeri** can kaybı, **5 ve üzeri büyüklükte** deprem. Dava, duruşma, yıl dönümü ve anma haberleri sayılmaz. |
+| Çok önemli son dakika | Terör saldırısı, savaş, büyük afet, **5 ve üzeri** can kaybı, **5 ve üzeri büyüklükte** deprem. Tek ve taze bir olay olmalı. Sayılmayanlar: dava, duruşma, yıl dönümü, anma haberleri; zaman içinde biriken toplamlar ("bu yana", "bugüne kadar", "toplam", "bu yıl"); soru veya analiz haberleri ("neden artıyor?", rapor, istatistik). |
 | Kural 1 (koruma) | Anında paylaşımlar arasında **en az 30 dakika** olur. |
 | Kural 2 (koruma) | Anında paylaşımlar normal paylaşım **sayacını sıfırlamaz**. |
 | Normal sıradaki sıra | 1) X'ten videolu haberler, 2) son dakika RSS haberleri, 3) diğer RSS haberleri, 4) X'teki videosuz paylaşımlar. |
@@ -582,7 +582,7 @@ Kurallar:
 Aşağıdakiler 4 saat 15 dakikalık aralığı beklemeden anında paylaşılabilir:
 
 1. **Komik, komik emojili, viral, sosyal medyada ilgi gören ve tepki çeken içerikler.**
-2. **Çok önemli son dakika haberleri:** terör saldırısı, savaş, büyük afet, 5 ve üzeri can kaybı, 5 ve üzeri büyüklükte deprem. Haber en fazla 30 dakikalık olmalıdır. Dava, duruşma, mahkeme, yıl dönümü, anma ve geçmiş olay haberleri bu gruba girmez.
+2. **Çok önemli son dakika haberleri:** terör saldırısı, savaş, büyük afet, 5 ve üzeri can kaybı, 5 ve üzeri büyüklükte deprem. Haber en fazla 30 dakikalık, tek ve taze bir olay olmalıdır. Dava, duruşma, mahkeme, yıl dönümü, anma ve geçmiş olay haberleri; aylar içinde biriken toplam sayılar ("1 Nisan'dan bu yana 6 kişi"); soru ve analiz haberleri ("neden artıyor?") bu gruba girmez.
 
 Değişmez koruma kuralları (kullanıcı onaylı):
 

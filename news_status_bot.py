@@ -356,12 +356,18 @@ def is_breaking(story: Story) -> bool:
     # Court cases, anniversaries and memorials about a past event are not a live emergency
     if any(_contains_news_term(text, word) for word in PAST_EVENT_WORDS):
         return False
+    # Totals built up over months ("1 Nisan'dan bu yana 6 kişi") and question/analysis pieces
+    # ("... neden artıyor?") are not a single fresh event
+    if "?" in story.title or any(_contains_news_term(text, word) for word in CUMULATIVE_WORDS):
+        return False
     # Only very important news: terror, war, disasters, 5+ deaths, earthquakes of magnitude 5 or more
     return (any(_contains_news_term(text, word) for word in MAJOR_EVENT_WORDS)
             or has_many_deaths(text, minimum=5)
             or has_major_earthquake(text, minimum=5.0))
 
 
+CUMULATIVE_WORDS = ("bu yana", "bugüne kadar", "yıl başından", "yılbaşından", "toplamda", "toplam", "son bir yılda", "son bir ayda",
+                    "geçen yıl", "her yıl", "yılda", "ayda", "neden", "nedir", "nasıl", "istatistik", "rapor", "analiz", "araştırma")
 PAST_EVENT_WORDS = ("dava", "davası", "davasında", "duruşma", "mahkeme", "iddianame", "sanık", "hapis cezası", "karar çıktı",
                     "yıl dönümü", "yıldönümü", "anma", "anıldı", "yıl önce", "yıllar önce", "belgesel", "tazminat")
 

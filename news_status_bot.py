@@ -209,6 +209,15 @@ def story_priority(story: Story) -> int:
 os.environ.setdefault("MIN_POST_INTERVAL_MINUTES", "255")
 # Breaking news no longer skips the interval; set to "true" to post verified emergencies at once again
 EMERGENCY_IMMEDIATE = os.getenv("EMERGENCY_IMMEDIATE", "true").lower() == "true"
+# User's rule (2026-12-08, evening): each kind of story has its own timer, counted from this
+# bot's last post of the same kind:
+#   X page stories with a video ("important"): every 2h15m
+#   breaking RSS news: every 3h15m
+#   other RSS (and X posts without a video): every 4h15m (MIN_POST_INTERVAL_MINUTES)
+os.environ.setdefault("X_VIDEO_INTERVAL_MINUTES", "135")
+os.environ.setdefault("BREAKING_RSS_INTERVAL_MINUTES", "195")
+# Any two posts stay at least this far apart, whatever their kind, so the Status is not flooded
+os.environ.setdefault("ANY_POST_MIN_GAP_MINUTES", "30")
 # User's priority posts (X funny/viral/violent videos, "went viral" news) skip the 2h15m wait
 # but keep at least this gap so the Status is not flooded
 os.environ.setdefault("PRIORITY_MIN_INTERVAL_MINUTES", "135")
@@ -345,6 +354,21 @@ def queue_rank(story: Story) -> int:
     if is_immediate_story(story):
         return 2
     return 1
+
+
+def story_kind(story: Story) -> str:
+    """User's three timers: 'x_video' (X page with a video), 'breaking' (breaking RSS), 'other'."""
+    from_x = story.source.startswith("x.com/")
+    if from_x and story.video_url:
+        return "x_video"
+    if not from_x and is_immediate_story(story):
+        return "breaking"
+    return "other"
+
+
+KIND_INTERVAL_ENV = {"x_video": "X_VIDEO_INTERVAL_MINUTES", "breaking": "BREAKING_RSS_INTERVAL_MINUTES",
+                     "other": "MIN_POST_INTERVAL_MINUTES"}
+KIND_LABEL = {"x_video": "X video", "breaking": "breaking RSS", "other": "other RSS"}
 
 
 # Rule book section 8: 100-point importance score. Instant posts need a high score,
@@ -1326,8 +1350,24 @@ def save_story_record(path: str, story: Story, instant: bool = False) -> None:
     now = dt.datetime.now(dt.timezone.utc).isoformat()
     records[canonical_url(story.link)] = {"timestamp": now, "posted_at": now, "fingerprint": story_fingerprint(story), "title": story.title,
                                           # Posted outside the 4h15m schedule (instant); such posts do not reset it
-                                          "breaking": instant}
+                                          "breaking": instant,
+                                          # Which of the user's three timers this post counts for
+                                          "kind": story_kind(story)}
     _write_state(path, records)
+
+
+def last_post_of_kind(path: str, kind: str) -> float | None:
+    """Newest post of this kind from this bot's records. Records made before kinds existed
+    count as 'other' (they were regular posts)."""
+    stamps = []
+    for record in _read_state(path).values():
+        if (record.get("kind") or "other") != kind:
+            continue
+        try:
+            stamps.append(dt.datetime.fromisoformat(record["posted_at"]).timestamp())
+        except (KeyError, TypeError, ValueError):
+            continue
+    return max(stamps) if stamps else None
 
 
 def last_post_from_state(path: str) -> float | None:
@@ -2006,23 +2046,36 @@ def main_once(args: argparse.Namespace) -> int:
         return scores[id(item)]
 
     novel.sort(key=lambda item: (queue_rank(item), story_priority(item), item.score, item.published), reverse=True)
-    instant_due = not too_soon(last_posted, "PRIORITY_MIN_INTERVAL_MINUTES")
-    priority = [story for story in novel if is_instant_social(story) and score_of(story) >= INSTANT_MIN_SCORE] if instant_due else []
-    # Guard rule 1 applies to every instant post, very important news included: at least 2h15m (135 min) apart
-    breaking = [story for story in novel if is_breaking(story) and story not in priority
-                and score_of(story) >= INSTANT_MIN_SCORE] if EMERGENCY_IMMEDIATE and instant_due else []
-    priority.sort(key=lambda item: (bool(item.video_url), score_of(item), item.score), reverse=True)
-    # Counted from the last normal post (an instant post does not push the queue back),
-    # but never less than 30 minutes after any post so the Status is not flooded
-    normal_due = (not too_soon(last_normal_post_time(state_path, last_posted), "MIN_POST_INTERVAL_MINUTES")
-                  and not too_soon(last_posted, "NORMAL_AFTER_ANY_POST_MINUTES"))
-    normal = [story for story in novel if story not in breaking and story not in priority and not normal_story_too_young(story)
-              and score_of(story) >= NORMAL_MIN_SCORE] if normal_due else []
-    if not priority and not breaking and not normal:
-        if normal_due:
-            log(f"no story reaches the importance score {NORMAL_MIN_SCORE}; waiting for new content")
+    # User's rule (2026-12-08, evening): three separate timers, each counted from this bot's last
+    # post of the same kind: X videos 2h15m, breaking RSS 3h15m, other RSS 4h15m.
+    # Any two posts stay ANY_POST_MIN_GAP_MINUTES apart; other RSS also keeps
+    # NORMAL_AFTER_ANY_POST_MINUTES (2h15m) after any post.
+    if too_soon(last_posted, "ANY_POST_MIN_GAP_MINUTES"):
         return 0
-    for label, group in (("very important", breaking[:3]), ("instant", priority[:3]), ("regular", normal[:3])):
+    due_kinds = set()
+    for kind, env_name in KIND_INTERVAL_ENV.items():
+        if too_soon(last_post_of_kind(state_path, kind), env_name):
+            continue
+        if kind == "other" and too_soon(last_posted, "NORMAL_AFTER_ANY_POST_MINUTES"):
+            continue
+        due_kinds.add(kind)
+    if not due_kinds:
+        return 0
+    by_kind: dict[str, list[Story]] = {kind: [] for kind in KIND_INTERVAL_ENV}
+    for story in novel:
+        kind = story_kind(story)
+        if kind in due_kinds and score_of(story) >= NORMAL_MIN_SCORE and not (kind == "other" and normal_story_too_young(story)):
+            by_kind[kind].append(story)
+    for kind in by_kind:
+        by_kind[kind].sort(key=lambda item: (bool(item.video_url), score_of(item), item.score), reverse=True)
+    # Kept for the code below: X videos, then breaking RSS, then other RSS (user's order)
+    priority = by_kind["x_video"]
+    breaking = by_kind["breaking"]
+    normal = by_kind["other"]
+    if not priority and not breaking and not normal:
+        log(f"due: {', '.join(KIND_LABEL[k] for k in sorted(due_kinds))}; no story reaches the importance score {NORMAL_MIN_SCORE}; waiting for new content")
+        return 0
+    for label, group in (("X video", priority[:3]), ("breaking RSS", breaking[:3]), ("other RSS", normal[:3])):
         for item in group:
             log(f"candidate {label}: score={score_of(item)}/100; video={'yes' if item.video_url else 'no'}; source={item.source}")
     try:
@@ -2039,20 +2092,15 @@ def main_once(args: argparse.Namespace) -> int:
     # once the interval (2h15m) is over. Regular stories need media, so the
     # next best few are tried as well.
     batches = []
-    if breaking:
-        log(f"{len(breaking)} very important breaking stories; posting without waiting for the interval")
-        # X and video stories first, then those with an image, then text-only ones
-        breaking.sort(key=lambda item: (story_priority(item), bool(item.video_url or item.image_url)), reverse=True)
-        batches.append((breaking[:5], True))
+    # X videos, then breaking RSS, then other RSS (user's order); each counts only for its own timer
     if priority:
-        log(f"{len(priority)} funny/viral/reaction stories; posting without waiting for the interval")
-        batches.append((priority[:5], True))
-    # User's rule: video stories always first. A funny/viral video goes before
-    # very important news that has no video (08:45 on 2026-12-08 posted a photo
-    # while two instant X videos were waiting)
-    batches.sort(key=lambda entry: any(item.video_url for item in entry[0]), reverse=True)
+        log(f"{len(priority)} X video stories due (every {os.getenv('X_VIDEO_INTERVAL_MINUTES')} min)")
+        batches.append((priority[:5], False))
+    if breaking:
+        log(f"{len(breaking)} breaking RSS stories due (every {os.getenv('BREAKING_RSS_INTERVAL_MINUTES')} min)")
+        breaking.sort(key=lambda item: (story_priority(item), bool(item.video_url or item.image_url)), reverse=True)
+        batches.append((breaking[:5], False))
     if normal:
-        # X videos, then breaking RSS, then other RSS (user's order)
         batches.append((normal[:5], False))
     text_ok = bool(breaking) and not too_soon(last_posted, "BREAKING_TEXT_MIN_INTERVAL_MINUTES")
     for batch, instant in batches:

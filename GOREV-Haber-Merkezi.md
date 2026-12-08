@@ -5,6 +5,7 @@
 > - İlk sürüm: kullanıcının 8 Aralık 2026 tarihli uzun promptu.
 > - Güncelleme: 8 Aralık 2026. Paylaşım aralığı **4 saat 15 dakika** yapıldı; aynı gün konuşulan kurallar metne işlendi (bkz. Bölüm 0 ve 11). Siyasi haber yasağı kaldırıldı.
 > - Güncelleme: 8 Aralık 2026 (öğleden sonra). Kullanıcının isteğiyle anında paylaşımlar arası süre **30 dakikadan 2 saat 15 dakikaya** çıkarıldı (`PRIORITY_MIN_INTERVAL_MINUTES=135`). Aynı gün normal bir paylaşımın, herhangi bir paylaşımdan sonra beklediği süre de 30 dakikadan **2 saat 15 dakikaya** çıkarıldı (`NORMAL_AFTER_ANY_POST_MINUTES=135`; kısa süre 4 saat 15 dakika denendi, kullanıcı 2 saat 15 dakikada kalmasını istedi). Normal haberler arası 4 saat 15 dakika kuralı değişmedi.
+> - Güncelleme: 8 Aralık 2026 (akşam). Kullanıcının isteğiyle **üç ayrı sayaç** getirildi: videolu X haberleri **2 saat 15 dakikada**, son dakika RSS haberleri **3 saat 15 dakikada**, diğer RSS haberleri **4 saat 15 dakikada** bir. Her sayaç aynı türdeki son paylaşımdan sayılır. Bu kural aşağıdaki "anında paylaşım" kurallarının yerine geçer; çeliştiği yerde bu geçerlidir (bkz. Bölüm 0, ilk üç satır).
 > - Bu yazı dört botun hepsinde geçerlidir ve her birinde bir kopyası bulunur: PC bot klasörü, GitHub `core` (Oracle ve Render botları buradan çalışır), Fly.io imajı (`/opt/newsbot/`), Oracle sunucusu (`/opt/waha/`).
 > - Geçerli olduğu yerler: PC (Docker + WAHA), Oracle Cloud, Fly.io, Render. Değişiklikler dördüne birden uygulanır.
 
@@ -14,6 +15,10 @@
 
 | Konu | Kural |
 |---|---|
+| **Videolu X haberleri** (önemli haberler) | Her **2 saat 15 dakikada** bir (135 dakika). Son videolu X paylaşımından sayılır. (`X_VIDEO_INTERVAL_MINUTES=135`) |
+| **Son dakika RSS haberleri** | Her **3 saat 15 dakikada** bir (195 dakika). Son son-dakika RSS paylaşımından sayılır. (`BREAKING_RSS_INTERVAL_MINUTES=195`) |
+| **Diğer RSS haberleri** (ve X'teki videosuz paylaşımlar) | Önemine göre her **4 saat 15 dakikada** bir (255 dakika), son diğer-RSS paylaşımından sayılır; ayrıca herhangi bir paylaşımdan en az 2 saat 15 dakika sonra. |
+| Sayaçlar arası koruma | Türü ne olursa olsun iki paylaşım arasında en az **30 dakika** olur (`ANY_POST_MIN_GAP_MINUTES=30`). Birden fazla tür sırası gelmişse önce videolu X, sonra son dakika RSS, sonra diğer RSS paylaşılır. Her türde en az 60 önem puanı gerekir. |
 | Normal paylaşım aralığı | **4 saat 15 dakika** (255 dakika). Son **normal** paylaşımdan itibaren sayılır. |
 | Anında paylaşılanlar | Komik, komik emojili, viral, sosyal medyada ilgi gören ve tepki çeken haberler; **çok önemli** son dakika haberleri. |
 | Çok önemli son dakika | Terör saldırısı, savaş, büyük afet, **5 ve üzeri** can kaybı, **5 ve üzeri büyüklükte** deprem. Tek ve taze bir olay olmalı. Yurt dışındaki bir saldırı veya çatışma ancak **5 ve üzeri** can kaybı varsa çok önemli sayılır ("Afganistan'da karakol vuruldu: 3 ölü" sayılmaz); Türkiye'yi ilgilendiren olaylarda (şehit, Türk ili adı) bu sınır yoktur. Sayılmayanlar: dava, duruşma, yıl dönümü, anma haberleri; zaman içinde biriken toplamlar ("bu yana", "bugüne kadar", "toplam", "bu yıl"); soru veya analiz haberleri ("neden artıyor?", rapor, istatistik). |

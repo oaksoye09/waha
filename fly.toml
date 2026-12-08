@@ -34,17 +34,17 @@ swap_size_mb = 512
   TZ = "Europe/Istanbul"
   # A Status deleted on the phone is deleted for everyone by the Oracle service
   # (deploy/status_revoke_sync.py); WHATSAPP_HOOK_HMAC_KEY is a secret equal to WAHA_API_KEY
-  WHATSAPP_HOOK_URL = "https://hook.92-6-28-88.sslip.io/hook"
+  WHATSAPP_HOOK_URL = "https://hook.92-5-140-225.sslip.io/hook"
   WHATSAPP_HOOK_EVENTS = "message.revoked"
   # News status bot (deploy/fly-start.sh); posts through this machine's WAHA
   WAHA_STATUS_ENABLED = "true"
   NEWS_POLL_SECONDS = "60"
   POSTED_URLS_FILE = "/tmp/news-state/posted-urls.json"
   # X refuses most cloud servers; X pages are fetched through the Oracle server
-  X_PROXY_URL = "https://x.92-6-28-88.sslip.io"
+  X_PROXY_URL = "https://x.92-5-140-225.sslip.io"
   # Last in the bot order (PC -> Oracle/GitHub -> Fly): posts only while both others are off
   BOT_ROLE = "fly"
-  COORDINATOR_URL = "https://hook.92-6-28-88.sslip.io"
+  COORDINATOR_URL = "https://hook.92-5-140-225.sslip.io"
 
 # WhatsApp session data survives restarts and deploys
 [mounts]

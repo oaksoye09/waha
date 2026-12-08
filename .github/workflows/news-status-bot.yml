@@ -30,10 +30,10 @@ jobs:
     timeout-minutes: 10
     env:
       # Posting goes through the Oracle WAHA: it never sleeps, unlike Render's free plan
-      WAHA_URL: https://92-6-28-88.sslip.io
+      WAHA_URL: https://92-5-140-225.sslip.io
       # Second in the bot order (PC -> Oracle/GitHub -> Fly -> Render): posts only while the PC bot is off
       BOT_ROLE: oracle
-      COORDINATOR_URL: https://hook.92-6-28-88.sslip.io
+      COORDINATOR_URL: https://hook.92-5-140-225.sslip.io
       WAHA_SESSION: ${{ vars.WAHA_SESSION || 'default' }}
       # Publishing stays off until the repository variable is set to "true"
       WAHA_STATUS_ENABLED: ${{ vars.WAHA_STATUS_ENABLED || 'false' }}
@@ -41,7 +41,7 @@ jobs:
       MAX_RSS_NORMAL_AGE_MINUTES: '30'
       POSTED_URLS_FILE: /tmp/news-state/posted-urls.json
       # X refuses GitHub's servers; X pages are fetched through the Oracle server
-      X_PROXY_URL: https://x.92-6-28-88.sslip.io
+      X_PROXY_URL: https://x.92-5-140-225.sslip.io
       MAX_STORY_AGE_HOURS: ${{ vars.MAX_STORY_AGE_HOURS || '36' }}
       MIN_POST_INTERVAL_MINUTES: ${{ vars.MIN_POST_INTERVAL_MINUTES || '255' }}
       # Oracle dispatches this workflow every 15 minutes, so only a run with "force" skips the interval
@@ -110,7 +110,7 @@ jobs:
       # Last in the bot order: posts through Render's WAHA only when the PC, Oracle and Fly bots are all off
       WAHA_URL: https://waha-quyx.onrender.com
       BOT_ROLE: render
-      COORDINATOR_URL: https://hook.92-6-28-88.sslip.io
+      COORDINATOR_URL: https://hook.92-5-140-225.sslip.io
       WAHA_SESSION: ${{ vars.WAHA_SESSION || 'default' }}
       # Publishing stays off until the repository variable is set to "true"
       WAHA_STATUS_ENABLED: ${{ vars.WAHA_STATUS_ENABLED || 'false' }}
@@ -118,7 +118,7 @@ jobs:
       MAX_RSS_NORMAL_AGE_MINUTES: '30'
       POSTED_URLS_FILE: /tmp/news-state/posted-urls.json
       # X refuses GitHub's servers; X pages are fetched through the Oracle server
-      X_PROXY_URL: https://x.92-6-28-88.sslip.io
+      X_PROXY_URL: https://x.92-5-140-225.sslip.io
       MAX_STORY_AGE_HOURS: ${{ vars.MAX_STORY_AGE_HOURS || '36' }}
       MIN_POST_INTERVAL_MINUTES: ${{ vars.MIN_POST_INTERVAL_MINUTES || '255' }}
       # Oracle dispatches this workflow every 15 minutes, so only a run with "force" skips the interval

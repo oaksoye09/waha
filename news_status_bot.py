@@ -202,8 +202,8 @@ def story_priority(story: Story) -> int:
     return 1
 
 
-# User's rule (2026-12-08): one post every 3h15m wherever the bot runs, breaking news included
-os.environ.setdefault("MIN_POST_INTERVAL_MINUTES", "195")
+# User's rule (2026-12-08): one post every 4h15m wherever the bot runs, breaking news included
+os.environ.setdefault("MIN_POST_INTERVAL_MINUTES", "255")
 # Breaking news no longer skips the interval; set to "true" to post verified emergencies at once again
 EMERGENCY_IMMEDIATE = os.getenv("EMERGENCY_IMMEDIATE", "false").lower() == "true"
 # User's priority posts (X funny/viral/violent videos, "went viral" news) skip the 2h15m wait

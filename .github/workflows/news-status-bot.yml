@@ -43,7 +43,7 @@ jobs:
       # X refuses GitHub's servers; X pages are fetched through the Oracle server
       X_PROXY_URL: https://x.92-6-28-88.sslip.io
       MAX_STORY_AGE_HOURS: ${{ vars.MAX_STORY_AGE_HOURS || '36' }}
-      MIN_POST_INTERVAL_MINUTES: ${{ vars.MIN_POST_INTERVAL_MINUTES || '195' }}
+      MIN_POST_INTERVAL_MINUTES: ${{ vars.MIN_POST_INTERVAL_MINUTES || '255' }}
       # Oracle dispatches this workflow every 15 minutes, so only a run with "force" skips the interval
       IGNORE_POST_INTERVAL: ${{ inputs.force == true }}
       FEEDS_FILE: feeds.txt
@@ -120,7 +120,7 @@ jobs:
       # X refuses GitHub's servers; X pages are fetched through the Oracle server
       X_PROXY_URL: https://x.92-6-28-88.sslip.io
       MAX_STORY_AGE_HOURS: ${{ vars.MAX_STORY_AGE_HOURS || '36' }}
-      MIN_POST_INTERVAL_MINUTES: ${{ vars.MIN_POST_INTERVAL_MINUTES || '195' }}
+      MIN_POST_INTERVAL_MINUTES: ${{ vars.MIN_POST_INTERVAL_MINUTES || '255' }}
       # Oracle dispatches this workflow every 15 minutes, so only a run with "force" skips the interval
       IGNORE_POST_INTERVAL: ${{ inputs.force == true }}
       FEEDS_FILE: feeds.txt

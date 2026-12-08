@@ -38,12 +38,12 @@ jobs:
       # Publishing stays off until the repository variable is set to "true"
       WAHA_STATUS_ENABLED: ${{ vars.WAHA_STATUS_ENABLED || 'false' }}
       # Normal stories post once they are 135 minutes old; runs are 15 minutes apart, so allow a wider window
-      MAX_RSS_NORMAL_AGE_MINUTES: '120'
+      MAX_RSS_NORMAL_AGE_MINUTES: '30'
       POSTED_URLS_FILE: /tmp/news-state/posted-urls.json
       # X refuses GitHub's servers; X pages are fetched through the Oracle server
       X_PROXY_URL: https://x.92-6-28-88.sslip.io
       MAX_STORY_AGE_HOURS: ${{ vars.MAX_STORY_AGE_HOURS || '36' }}
-      MIN_POST_INTERVAL_MINUTES: ${{ vars.MIN_POST_INTERVAL_MINUTES || '135' }}
+      MIN_POST_INTERVAL_MINUTES: ${{ vars.MIN_POST_INTERVAL_MINUTES || '195' }}
       # Oracle dispatches this workflow every 15 minutes, so only a run with "force" skips the interval
       IGNORE_POST_INTERVAL: ${{ inputs.force == true }}
       FEEDS_FILE: feeds.txt
@@ -115,12 +115,12 @@ jobs:
       # Publishing stays off until the repository variable is set to "true"
       WAHA_STATUS_ENABLED: ${{ vars.WAHA_STATUS_ENABLED || 'false' }}
       # Normal stories post once they are 135 minutes old; runs are 15 minutes apart, so allow a wider window
-      MAX_RSS_NORMAL_AGE_MINUTES: '120'
+      MAX_RSS_NORMAL_AGE_MINUTES: '30'
       POSTED_URLS_FILE: /tmp/news-state/posted-urls.json
       # X refuses GitHub's servers; X pages are fetched through the Oracle server
       X_PROXY_URL: https://x.92-6-28-88.sslip.io
       MAX_STORY_AGE_HOURS: ${{ vars.MAX_STORY_AGE_HOURS || '36' }}
-      MIN_POST_INTERVAL_MINUTES: ${{ vars.MIN_POST_INTERVAL_MINUTES || '135' }}
+      MIN_POST_INTERVAL_MINUTES: ${{ vars.MIN_POST_INTERVAL_MINUTES || '195' }}
       # Oracle dispatches this workflow every 15 minutes, so only a run with "force" skips the interval
       IGNORE_POST_INTERVAL: ${{ inputs.force == true }}
       FEEDS_FILE: feeds.txt

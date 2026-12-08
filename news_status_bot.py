@@ -36,11 +36,11 @@ FUNNY_WORDS = ("komik", "güldüren", "güldürdü", "kahkaha", "gülümseten", 
 VIDEO_WORDS = ("video", "videolu", "görüntü", "izle", "kamera", "son dakika görüntü")
 URGENT_WORDS = ("cinayet", "öldü", "öldürüldü", "öldürülen", "ölü bulundu", "hayatını kaybetti", "hayatını kaybeden", "can verdi", "ölüm", "silahlı saldırı", "silahla vuruldu", "vurularak öldürüldü", "kurşunlandı", "ateş açıldı", "silah sesleri", "bıçaklandı", "şüpheli ölüm", "son dakika", "operasyon", "baskın", "gözaltına alındı", "yakalandı", "tutuklandı")
 FUNNY_EMOJIS = set("😂🤣😅😆😹😜😝🤪🤭😄😁😛🤡")
-# User's look-back windows (2026-12-08): X pages 16 hours, breaking news 30 minutes, other RSS 2 hours
-MAX_X_AGE_HOURS = int(os.getenv("MAX_X_AGE_HOURS", "16"))
-MAX_RSS_BREAKING_AGE_MINUTES = int(os.getenv("MAX_RSS_BREAKING_AGE_MINUTES", "30"))
+# User's look-back windows (2026-12-08, second version): X pages 24 hours, breaking news 2 hours, other RSS 30 minutes
+MAX_X_AGE_HOURS = int(os.getenv("MAX_X_AGE_HOURS", "24"))
+MAX_RSS_BREAKING_AGE_MINUTES = int(os.getenv("MAX_RSS_BREAKING_AGE_MINUTES", "120"))
 # A normal story waits until it is 135 minutes old; GitHub runs every 15 minutes, so it may be picked up a little later
-MAX_RSS_NORMAL_AGE_MINUTES = int(os.getenv("MAX_RSS_NORMAL_AGE_MINUTES", "120"))
+MAX_RSS_NORMAL_AGE_MINUTES = int(os.getenv("MAX_RSS_NORMAL_AGE_MINUTES", "30"))
 TRACKING_KEYS = {"fbclid", "gclid", "ref", "ref_src", "s", "si", "source", "utm_campaign", "utm_medium", "utm_source", "utm_term"}
 
 @dataclass
@@ -202,8 +202,10 @@ def story_priority(story: Story) -> int:
     return 1
 
 
-# Regular stories are posted every 2h15m wherever the bot runs (GitHub, laptop Docker)
-os.environ.setdefault("MIN_POST_INTERVAL_MINUTES", "135")
+# User's rule (2026-12-08): one post every 3h15m wherever the bot runs, breaking news included
+os.environ.setdefault("MIN_POST_INTERVAL_MINUTES", "195")
+# Breaking news no longer skips the interval; set to "true" to post verified emergencies at once again
+EMERGENCY_IMMEDIATE = os.getenv("EMERGENCY_IMMEDIATE", "false").lower() == "true"
 # User's priority posts (X funny/viral/violent videos, "went viral" news) skip the 2h15m wait
 # but keep at least this gap so the Status is not flooded
 os.environ.setdefault("PRIORITY_MIN_INTERVAL_MINUTES", "30")
@@ -294,6 +296,18 @@ def story_priority(story: Story) -> int:
     if is_immediate_story(story):
         return 2                          # breaking RSS
     return 1                              # other RSS
+
+
+def queue_rank(story: Story) -> int:
+    """User's posting order: X videos first, then breaking RSS news, then other RSS; X posts without a video last."""
+    from_x = story.source.startswith("x.com/")
+    if from_x and story.video_url:
+        return 3
+    if from_x:
+        return 0
+    if is_immediate_story(story):
+        return 2
+    return 1
 
 
 _TR_CHARS = set("çğıöşüÇĞİÖŞÜ")
@@ -1211,7 +1225,7 @@ def save_story_record(path: str, story: Story) -> None:
     records = _read_state(path)
     now = dt.datetime.now(dt.timezone.utc).isoformat()
     records[canonical_url(story.link)] = {"timestamp": now, "posted_at": now, "fingerprint": story_fingerprint(story), "title": story.title,
-                                          "breaking": is_breaking(story)}
+                                          "breaking": EMERGENCY_IMMEDIATE and is_breaking(story)}
     _write_state(path, records)
 
 
@@ -1860,17 +1874,17 @@ def main_once(args: argparse.Namespace) -> int:
     if not novel:
         log("all eligible stories match a posted URL or same-news headline; suppressing duplicates")
         return 0
-    novel.sort(key=lambda item: (story_priority(item), item.score, item.published), reverse=True)
+    novel.sort(key=lambda item: (queue_rank(item), story_priority(item), item.score, item.published), reverse=True)
     # Only verified life-safety breaking news skips the regular interval (2h15m).
     # Funny/viral X videos come first in the queue but wait for the interval like everything else
     # (user's prompt of 2026-12-08: the emergency exception is never used for viral content).
     priority = []
-    breaking = [story for story in novel if is_breaking(story)]
+    breaking = [story for story in novel if is_breaking(story)] if EMERGENCY_IMMEDIATE else []
     # Counted from the last normal post (an emergency post does not push the queue back),
     # but never less than 30 minutes after any post so the Status is not flooded
     normal_due = (not too_soon(last_normal_post_time(state_path, last_posted), "MIN_POST_INTERVAL_MINUTES")
                   and not too_soon(last_posted, "NORMAL_AFTER_ANY_POST_MINUTES"))
-    normal = [story for story in novel if not is_breaking(story) and not normal_story_too_young(story)] if normal_due else []
+    normal = [story for story in novel if story not in breaking and not normal_story_too_young(story)] if normal_due else []
     if not priority and not breaking and not normal:
         if normal_due:
             log("only young normal RSS stories remain; waiting until they are older")

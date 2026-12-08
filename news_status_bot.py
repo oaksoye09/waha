@@ -249,14 +249,32 @@ def _text_of(story: Story) -> str:
     return unicodedata.normalize("NFC", f"{story.title} {story.summary}").casefold()
 
 
-def has_many_deaths(text: str, minimum: int = 3) -> bool:
-    """'5 kişi öldü', 'üç kişi hayatını kaybetti', '12 ölü'..."""
+def death_count(text: str) -> int:
+    """Largest stated death toll: '5 kişi öldü', 'üç kişi hayatını kaybetti', '12 ölü'... 0 when none."""
+    largest = 0
     for match in re.finditer(r"(\d+|üç|dört|beş|altı|yedi|sekiz|dokuz|on)\s*(?:kişi(?:nin)?\s*)?(?:öldü|ölü\b|hayatını kaybetti|can verdi|yaşamını yitirdi|şehit)", text):
         token = match.group(1)
-        number = int(token) if token.isdigit() else _TR_NUMBERS.get(token, 0)
-        if number >= minimum:
-            return True
-    return False
+        largest = max(largest, int(token) if token.isdigit() else _TR_NUMBERS.get(token, 0))
+    return largest
+
+
+def has_many_deaths(text: str, minimum: int = 3) -> bool:
+    return death_count(text) >= minimum
+
+
+# A war or attack is "very important" for this Status when it concerns Turkey; abroad it needs 5+ deaths
+TURKEY_WORDS = ("türkiye", "türk", "tsk", "mehmetçik", "şehit", "şehidimiz", "ankara", "istanbul", "izmir", "adana", "adıyaman",
+                "afyon", "ağrı", "aksaray", "amasya", "antalya", "ardahan", "artvin", "aydın", "balıkesir", "bartın", "batman",
+                "bayburt", "bilecik", "bingöl", "bitlis", "bolu", "burdur", "bursa", "çanakkale", "çankırı", "çorum", "denizli",
+                "diyarbakır", "düzce", "edirne", "elazığ", "erzincan", "erzurum", "eskişehir", "gaziantep", "giresun", "gümüşhane",
+                "hakkari", "hatay", "ığdır", "ısparta", "mersin",  # Ordu, Tokat and Batman left out: also common words "kahramanmaraş", "karabük", "karaman", "kars", "kastamonu",
+                "kayseri", "kilis", "kırıkkale", "kırklareli", "kırşehir", "kocaeli", "konya", "kütahya", "malatya", "manisa",
+                "mardin", "muğla", "muş", "nevşehir", "niğde", "osmaniye", "rize", "sakarya", "samsun", "siirt", "sinop",
+                "sivas", "şanlıurfa", "şırnak", "tekirdağ", "trabzon", "tunceli", "uşak", "van", "yalova", "yozgat", "zonguldak")
+
+
+def is_turkey_related(text: str) -> bool:
+    return any(_contains_news_term(text, word) for word in TURKEY_WORDS)
 
 
 def is_priority_social(story: Story) -> bool:
@@ -414,9 +432,15 @@ def is_breaking(story: Story) -> bool:
     if "?" in story.title or any(_contains_news_term(text, word) for word in CUMULATIVE_WORDS):
         return False
     # Only very important news: terror, war, disasters, 5+ deaths, earthquakes of magnitude 5 or more
-    return (any(_contains_news_term(text, word) for word in MAJOR_EVENT_WORDS)
-            or has_many_deaths(text, minimum=5)
-            or has_major_earthquake(text, minimum=5.0))
+    if has_many_deaths(text, minimum=5) or has_major_earthquake(text, minimum=5.0):
+        return True
+    if not any(_contains_news_term(text, word) for word in MAJOR_EVENT_WORDS):
+        return False
+    # An attack or clash abroad with a small stated toll ("Afganistan'da karakol vuruldu: 3 ölü")
+    # is ordinary world news, not very important breaking news for this Status
+    if not is_turkey_related(text) and 0 < death_count(text) < 5:
+        return False
+    return True
 
 
 CUMULATIVE_WORDS = ("bu yana", "bugüne kadar", "yıl başından", "yılbaşından", "toplamda", "toplam", "son bir yılda", "son bir ayda",
@@ -1306,6 +1330,17 @@ def save_story_record(path: str, story: Story, instant: bool = False) -> None:
     _write_state(path, records)
 
 
+def last_post_from_state(path: str) -> float | None:
+    """Newest Status this bot posted, from its own records."""
+    stamps = []
+    for record in _read_state(path).values():
+        try:
+            stamps.append(dt.datetime.fromisoformat(record["posted_at"]).timestamp())
+        except (KeyError, TypeError, ValueError):
+            continue
+    return max(stamps) if stamps else None
+
+
 def last_normal_post_time(path: str, last_posted: float | None) -> float | None:
     """User's rule: the 2h15m schedule counts from the last NORMAL post. If the newest Status on the
     account is one of this bot's emergency posts, use this bot's last regular post instead."""
@@ -1926,6 +1961,11 @@ def main_once(args: argparse.Namespace) -> int:
         log(f"could not sync with current WhatsApp Status history; skipping this poll to avoid duplicate posts ({type(exc).__name__})")
         return 0
     sync_posted_urls(state_path, posted)
+    # WhatsApp may not list a Status posted minutes ago yet; this bot's own record of it counts too,
+    # so the 30-minute gap between instant posts holds (08:30 and 08:45 posts on 2026-12-08)
+    own_last = last_post_from_state(state_path)
+    if own_last and (last_posted is None or own_last > last_posted):
+        last_posted = own_last
     if not my_turn(last_posted):
         return 0
     if another_bot_just_posted(last_posted):

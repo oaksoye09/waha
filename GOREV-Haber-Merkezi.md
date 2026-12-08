@@ -15,8 +15,8 @@
 |---|---|
 | Normal paylaşım aralığı | **4 saat 15 dakika** (255 dakika). Son **normal** paylaşımdan itibaren sayılır. |
 | Anında paylaşılanlar | Komik, komik emojili, viral, sosyal medyada ilgi gören ve tepki çeken haberler; **çok önemli** son dakika haberleri. |
-| Çok önemli son dakika | Terör saldırısı, savaş, büyük afet, **5 ve üzeri** can kaybı, **5 ve üzeri büyüklükte** deprem. Tek ve taze bir olay olmalı. Sayılmayanlar: dava, duruşma, yıl dönümü, anma haberleri; zaman içinde biriken toplamlar ("bu yana", "bugüne kadar", "toplam", "bu yıl"); soru veya analiz haberleri ("neden artıyor?", rapor, istatistik). |
-| Kural 1 (koruma) | Anında paylaşımlar arasında **en az 30 dakika** olur. |
+| Çok önemli son dakika | Terör saldırısı, savaş, büyük afet, **5 ve üzeri** can kaybı, **5 ve üzeri büyüklükte** deprem. Tek ve taze bir olay olmalı. Yurt dışındaki bir saldırı veya çatışma ancak **5 ve üzeri** can kaybı varsa çok önemli sayılır ("Afganistan'da karakol vuruldu: 3 ölü" sayılmaz); Türkiye'yi ilgilendiren olaylarda (şehit, Türk ili adı) bu sınır yoktur. Sayılmayanlar: dava, duruşma, yıl dönümü, anma haberleri; zaman içinde biriken toplamlar ("bu yana", "bugüne kadar", "toplam", "bu yıl"); soru veya analiz haberleri ("neden artıyor?", rapor, istatistik). |
+| Kural 1 (koruma) | Anında paylaşımlar arasında **en az 30 dakika** olur. Son paylaşım zamanı hem WhatsApp Durum listesinden hem botun kendi kaydından alınır (WhatsApp yeni paylaşımı birkaç dakika geç gösterebilir). |
 | Kural 2 (koruma) | Anında paylaşımlar normal paylaşım **sayacını sıfırlamaz**. |
 | Video önceliği | **Öncelik her zaman videolu haberlerdedir.** Anında paylaşımlarda da normal sırada da videolu haber videosuzun önüne geçer. |
 | Normal sıradaki sıra | 1) X'ten videolu haberler, 2) RSS'ten videolu haberler, 3) son dakika RSS haberleri, 4) diğer RSS haberleri, 5) X'teki videosuz paylaşımlar. |
@@ -594,7 +594,7 @@ Kurallar:
 Aşağıdakiler 4 saat 15 dakikalık aralığı beklemeden anında paylaşılabilir:
 
 1. **Komik, komik emojili, viral, sosyal medyada ilgi gören ve tepki çeken içerikler.**
-2. **Çok önemli son dakika haberleri:** terör saldırısı, savaş, büyük afet, 5 ve üzeri can kaybı, 5 ve üzeri büyüklükte deprem. Haber en fazla 30 dakikalık, tek ve taze bir olay olmalıdır. Dava, duruşma, mahkeme, yıl dönümü, anma ve geçmiş olay haberleri; aylar içinde biriken toplam sayılar ("1 Nisan'dan bu yana 6 kişi"); soru ve analiz haberleri ("neden artıyor?") bu gruba girmez.
+2. **Çok önemli son dakika haberleri:** terör saldırısı, savaş, büyük afet, 5 ve üzeri can kaybı, 5 ve üzeri büyüklükte deprem. Haber en fazla 30 dakikalık, tek ve taze bir olay olmalıdır. Yurt dışındaki saldırı ve çatışmalar ancak 5 ve üzeri can kaybında bu gruba girer; Türkiye'yi ilgilendiren olaylarda (şehit, Türk ili) bu sınır aranmaz. Dava, duruşma, mahkeme, yıl dönümü, anma ve geçmiş olay haberleri; aylar içinde biriken toplam sayılar ("1 Nisan'dan bu yana 6 kişi"); soru ve analiz haberleri ("neden artıyor?") bu gruba girmez.
 
 Anında paylaşılacak haberin önem puanı en az **75** olmalıdır. Birden fazla aday varsa önce videolu olan, sonra puanı yüksek olan seçilir.
 

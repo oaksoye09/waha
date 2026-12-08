@@ -220,8 +220,9 @@ os.environ.setdefault("BREAKING_RSS_INTERVAL_MINUTES", "315")
 os.environ.setdefault("ANY_POST_MIN_GAP_MINUTES", "30")
 # User's priority posts (X funny/viral/violent videos, "went viral" news) skip the 2h15m wait
 # but keep at least this gap so the Status is not flooded
-# User's rule (2026-12-08, night): instant posts are back; two instant posts stay 2h15m apart
-os.environ.setdefault("PRIORITY_MIN_INTERVAL_MINUTES", "135")
+# User's rule (2026-12-08, night): instant posts are back; two instant posts stay 3h15m apart
+# (raised from 2h15m: too many WhatsApp Status posts)
+os.environ.setdefault("PRIORITY_MIN_INTERVAL_MINUTES", "195")
 # Text-only breaking posts (no image or video) keep at least this gap from the last post
 os.environ.setdefault("BREAKING_TEXT_MIN_INTERVAL_MINUTES", "30")
 # A normal post waits at least this long after any post (also after an emergency one)
@@ -2069,7 +2070,7 @@ def main_once(args: argparse.Namespace) -> int:
         return 0
     # Instant posts (user, 2026-12-08 night): funny/viral/reaction stories and very important breaking
     # news skip the kind timers, need score >= INSTANT_MIN_SCORE, stay PRIORITY_MIN_INTERVAL_MINUTES
-    # (2h15m) after the last instant post, and do not reset the kind timers.
+    # (3h15m) after the last instant post, and do not reset the kind timers.
     instant = []
     if not too_soon(last_instant_post(state_path), "PRIORITY_MIN_INTERVAL_MINUTES"):
         instant = [story for story in novel

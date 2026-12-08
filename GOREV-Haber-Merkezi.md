@@ -1,9 +1,10 @@
 # SON DAKİKA HABER MERKEZİ — ANA GÖREV YAZISI (TAM SÜRÜM)
 
-> Bu dosya haber botunun **kural kitabıdır** ve paylaşımlarda **esas görevdir**. Esas görev şunlardan oluşur: kullanıcının bu uzun promptu, iki koruma kuralı (anında paylaşımlar arası en az 30 dakika; anında paylaşımlar sayacı sıfırlamaz) ve **4 saat 15 dakika** kuralı. Kod ile bu yazı çeliştiğinde bu yazı esas alınır ve kod buna göre düzeltilir.
+> Bu dosya haber botunun **kural kitabıdır** ve paylaşımlarda **esas görevdir**. Esas görev şunlardan oluşur: kullanıcının bu uzun promptu, iki koruma kuralı (anında paylaşımlar arası en az 2 saat 15 dakika; anında paylaşımlar sayacı sıfırlamaz) ve **4 saat 15 dakika** kuralı. Kod ile bu yazı çeliştiğinde bu yazı esas alınır ve kod buna göre düzeltilir.
 >
 > - İlk sürüm: kullanıcının 8 Aralık 2026 tarihli uzun promptu.
 > - Güncelleme: 8 Aralık 2026. Paylaşım aralığı **4 saat 15 dakika** yapıldı; aynı gün konuşulan kurallar metne işlendi (bkz. Bölüm 0 ve 11). Siyasi haber yasağı kaldırıldı.
+> - Güncelleme: 8 Aralık 2026 (öğleden sonra). Kullanıcının isteğiyle anında paylaşımlar arası süre **30 dakikadan 2 saat 15 dakikaya** çıkarıldı (`PRIORITY_MIN_INTERVAL_MINUTES=135`).
 > - Bu yazı dört botun hepsinde geçerlidir ve her birinde bir kopyası bulunur: PC bot klasörü, GitHub `core` (Oracle ve Render botları buradan çalışır), Fly.io imajı (`/opt/newsbot/`), Oracle sunucusu (`/opt/waha/`).
 > - Geçerli olduğu yerler: PC (Docker + WAHA), Oracle Cloud, Fly.io, Render. Değişiklikler dördüne birden uygulanır.
 
@@ -17,7 +18,7 @@
 | Anında paylaşılanlar | Komik, komik emojili, viral, sosyal medyada ilgi gören ve tepki çeken haberler; **çok önemli** son dakika haberleri. |
 | Çok önemli son dakika | Terör saldırısı, savaş, büyük afet, **5 ve üzeri** can kaybı, **5 ve üzeri büyüklükte** deprem. Tek ve taze bir olay olmalı. Yurt dışındaki bir saldırı veya çatışma ancak **5 ve üzeri** can kaybı varsa çok önemli sayılır ("Afganistan'da karakol vuruldu: 3 ölü" sayılmaz); Türkiye'yi ilgilendiren olaylarda (şehit, Türk ili adı) bu sınır yoktur. Sayılmayanlar: dava, duruşma, yıl dönümü, anma haberleri; zaman içinde biriken toplamlar ("bu yana", "bugüne kadar", "toplam", "bu yıl"); soru veya analiz haberleri ("neden artıyor?", rapor, istatistik). |
 | Anında sırası | Anında paylaşılacaklar arasında da **videolu haber önce** gelir: videosuz çok önemli haber, bekleyen komik/viral bir videonun önüne geçmez. |
-| Kural 1 (koruma) | Anında paylaşımlar arasında **en az 30 dakika** olur. Son paylaşım zamanı hem WhatsApp Durum listesinden hem botun kendi kaydından alınır (WhatsApp yeni paylaşımı birkaç dakika geç gösterebilir). |
+| Kural 1 (koruma) | Anında paylaşımlar arasında **en az 2 saat 15 dakika** (135 dakika) olur. Son paylaşım zamanı hem WhatsApp Durum listesinden hem botun kendi kaydından alınır (WhatsApp yeni paylaşımı birkaç dakika geç gösterebilir). |
 | Kural 2 (koruma) | Anında paylaşımlar normal paylaşım **sayacını sıfırlamaz**. |
 | Video önceliği | **Öncelik her zaman videolu haberlerdedir.** Anında paylaşımlarda da normal sırada da videolu haber videosuzun önüne geçer. |
 | Normal sıradaki sıra | 1) X'ten videolu haberler, 2) RSS'ten videolu haberler, 3) son dakika RSS haberleri, 4) diğer RSS haberleri, 5) X'teki videosuz paylaşımlar. |
@@ -103,7 +104,7 @@ Bu ifadelerle sınırlı kalma. Benzer anlam taşıyan içerikleri de araştır.
 
 Komik video önceliği, normal haberlerden daha yüksektir.
 
-**Güncel kural:** Komik, komik emojili (😂🤣 vb.), viral, sosyal medyada ilgi gören ve **tepki çeken** ("tepki çekti", "tartışma yarattı", "beğeni topladı" gibi) içerikler 4 saat 15 dakikayı beklemeden **anında** paylaşılabilir. Anında paylaşımlar arasında en az 30 dakika olur (Bölüm 11-C).
+**Güncel kural:** Komik, komik emojili (😂🤣 vb.), viral, sosyal medyada ilgi gören ve **tepki çeken** ("tepki çekti", "tartışma yarattı", "beğeni topladı" gibi) içerikler 4 saat 15 dakikayı beklemeden **anında** paylaşılabilir. Anında paylaşımlar arasında en az 2 saat 15 dakika olur (Bölüm 11-C).
 
 ### İKİNCİ ÖNCELİK: ŞAŞIRTICI, İLGİNÇ VE VİRAL VİDEOLAR
 
@@ -601,7 +602,7 @@ Anında paylaşılacak haberin önem puanı en az **75** olmalıdır. Birden faz
 
 Değişmez koruma kuralları (kullanıcı onaylı):
 
-- **Kural 1:** Anında paylaşımlar arasında en az **30 dakika** olur.
+- **Kural 1:** Anında paylaşımlar arasında en az **2 saat 15 dakika** (135 dakika) olur.
 - **Kural 2:** Anında paylaşımlar normal paylaşım **sayacını sıfırlamaz**; normal sıra kendi zamanında devam eder.
 
 ## 12. KALICI HABER KUYRUĞU VE MÜKERRER KONTROLÜ
@@ -981,7 +982,7 @@ Bütün sistemler hazır olmadan kesintisiz çalışma garantisi verme.
 14. Haber kaynakları her 15 dakikada bir kontrol edilir.
 15. Normal WhatsApp paylaşımı **4 saat 15 dakikada** bir yapılır; sayaç son normal paylaşımdan hesaplanır.
 16. Komik, komik emojili, viral, ilgi gören ve tepki çeken içerikler ile çok önemli son dakika haberleri anında paylaşılabilir.
-17. Anında paylaşımlar arasında en az 30 dakika olur.
+17. Anında paylaşımlar arasında en az 2 saat 15 dakika olur.
 18. Anında paylaşımlar normal paylaşım sayacını sıfırlamaz.
 19. Kuyruk boşsa içerik uydurulmaz.
 20. Aynı haber ikinci kez yayımlanmaz.
@@ -1008,7 +1009,7 @@ Bu haber merkezi:
 
 - 15 dakikada bir kaynakları kontrol etmeli.
 - Normal şartlarda 4 saat 15 dakikada bir paylaşım yapmalı.
-- Komik, viral, ilgi gören ve tepki çeken içerikleri ve çok önemli son dakika haberlerini bekletmemeli (aralarında en az 30 dakika).
+- Komik, viral, ilgi gören ve tepki çeken içerikleri ve çok önemli son dakika haberlerini bekletmemeli (aralarında en az 2 saat 15 dakika).
 - Video içeriklerini 90 saniyeyi aşmayacak şekilde bölmeli.
 - Mükerrer paylaşımı engellemeli.
 - Bilgisayar açıkken yerel Docker + WAHA sistemini kullanmalı.

@@ -211,7 +211,7 @@ os.environ.setdefault("MIN_POST_INTERVAL_MINUTES", "255")
 EMERGENCY_IMMEDIATE = os.getenv("EMERGENCY_IMMEDIATE", "true").lower() == "true"
 # User's priority posts (X funny/viral/violent videos, "went viral" news) skip the 2h15m wait
 # but keep at least this gap so the Status is not flooded
-os.environ.setdefault("PRIORITY_MIN_INTERVAL_MINUTES", "30")
+os.environ.setdefault("PRIORITY_MIN_INTERVAL_MINUTES", "135")
 # Text-only breaking posts (no image or video) keep at least this gap from the last post
 os.environ.setdefault("BREAKING_TEXT_MIN_INTERVAL_MINUTES", "30")
 # A normal post waits at least this long after any post (also after an emergency one)
@@ -2008,7 +2008,7 @@ def main_once(args: argparse.Namespace) -> int:
     novel.sort(key=lambda item: (queue_rank(item), story_priority(item), item.score, item.published), reverse=True)
     instant_due = not too_soon(last_posted, "PRIORITY_MIN_INTERVAL_MINUTES")
     priority = [story for story in novel if is_instant_social(story) and score_of(story) >= INSTANT_MIN_SCORE] if instant_due else []
-    # Guard rule 1 applies to every instant post, very important news included: at least 30 minutes apart
+    # Guard rule 1 applies to every instant post, very important news included: at least 2h15m (135 min) apart
     breaking = [story for story in novel if is_breaking(story) and story not in priority
                 and score_of(story) >= INSTANT_MIN_SCORE] if EMERGENCY_IMMEDIATE and instant_due else []
     priority.sort(key=lambda item: (bool(item.video_url), score_of(item), item.score), reverse=True)

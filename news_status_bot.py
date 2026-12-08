@@ -32,7 +32,7 @@ RSSHUB_URL = os.getenv("RSSHUB_URL", "https://rsshub.app").rstrip("/")
 USER_AGENT = "WahaNewsStatusBot/1.0"
 MAX_STATUS_VIDEO_SECONDS = 90
 VIRAL_WORDS = ("viral", "trend", "gündem oldu", "gündem yarattı", "izlenme rekoru", "rekor kırdı", "çok konuşuldu", "sosyal medyada", "paylaşım rekoru", "ilgi gördü", "yoğun ilgi", "gündem yaratan")
-FUNNY_WORDS = ("komik", "güldüren", "kahkaha", "gülümseten", "mizah", "şaka", "eğlenceli", "ilginç görüntü")
+FUNNY_WORDS = ("komik", "güldüren", "güldürdü", "kahkaha", "gülümseten", "gülmekten", "kırıp geçirdi", "mizah", "şaka", "eğlenceli", "ilginç görüntü")
 VIDEO_WORDS = ("video", "videolu", "görüntü", "izle", "kamera", "son dakika görüntü")
 URGENT_WORDS = ("cinayet", "öldü", "öldürüldü", "öldürülen", "ölü bulundu", "hayatını kaybetti", "hayatını kaybeden", "can verdi", "ölüm", "silahlı saldırı", "silahla vuruldu", "vurularak öldürüldü", "kurşunlandı", "ateş açıldı", "silah sesleri", "bıçaklandı", "şüpheli ölüm", "son dakika", "operasyon", "baskın", "gözaltına alındı", "yakalandı", "tutuklandı")
 FUNNY_EMOJIS = set("😂🤣😅😆😹😜😝🤪🤭😄😁😛🤡")
@@ -215,7 +215,14 @@ VIRAL_X_VIEWS = int(os.getenv("VIRAL_X_VIEWS", "50000"))
 
 # Signs that something caught on in social media (not just any "record" or "trend")
 SOCIAL_VIRAL_WORDS = ("viral", "sosyal medyada", "sosyal medyanın gündem", "gündem oldu", "gündem yarattı", "ilgi gördü",
-                      "yoğun ilgi", "çok konuşuldu", "izlenme rekoru", "paylaşım rekoru", "milyonlarca kez izlendi", "beğeni yağdı")
+                      "yoğun ilgi", "çok konuşuldu", "izlenme rekoru", "paylaşım rekoru", "milyonlarca kez izlendi", "beğeni yağdı",
+                      "gündemden düşmüyor", "yorum yağmuruna", "kullanıcıların ilgisini", "şaşkına çevirdi", "ilginç anlar")
+# Police, public order and security (user's 3rd priority)
+POLICE_WORDS = ("polis", "jandarma", "operasyon", "gözaltı", "gözaltına", "yakalandı", "tutuklandı", "asayiş", "suç örgütü",
+                "çete", "kaçakçılık", "trafik kazası", "iş kazası", "kayıp", "aranıyor", "kovalamaca")
+# Earthquake, disaster and rescue (user's 4th priority)
+DISASTER_WORDS = ("deprem", "sarsıntı", "tsunami", "yangın", "orman yangını", "sel", "su baskını", "heyelan", "çığ", "fırtına",
+                  "hortum", "kasırga", "afad", "arama kurtarma", "kurtarma çalışma", "enkaz", "meteorolojik uyarı", "turuncu kod", "kırmızı kod")
 # Shootings, killings, fights caught on video
 VIOLENCE_WORDS = ("silahla", "silahlı", "vuruldu", "vurdu", "vurarak", "vurulan", "kurşun", "ateş açtı", "ateş açıldı",
                   "öldürdü", "öldürüldü", "öldürülen", "öldürme", "cinayet", "bıçak", "kavga", "linç", "darp",
@@ -260,19 +267,49 @@ def is_priority_social(story: Story) -> bool:
 
 
 def story_priority(story: Story) -> int:
-    # User's order: priority social posts, then other X videos and X posts, then videos, then other news
-    if is_priority_social(story):
-        return 6
+    """User's fixed order (2026-12-08 prompt): funny X videos, viral videos, police/security,
+    disaster/rescue, other X videos, breaking RSS, other RSS."""
+    text = _text_of(story)
     from_x = story.source.startswith("x.com/")
+    funny = any(_contains_news_term(text, word) for word in FUNNY_WORDS) or any(char in FUNNY_EMOJIS for char in text)
+    viral = any(_contains_news_term(text, word) for word in SOCIAL_VIRAL_WORDS) or (from_x and story.views >= VIRAL_X_VIEWS)
+    if funny and (story.video_url or from_x):
+        return 9                          # funny real videos (X first, RSS "görenleri güldürdü" videos too)
+    if viral and (story.video_url or from_x):
+        return 8                          # surprising / viral videos
+    if story.video_url and any(_contains_news_term(text, word) for word in POLICE_WORDS + VIOLENCE_WORDS):
+        return 7                          # police, public order, security footage
+    if any(_contains_news_term(text, word) for word in DISASTER_WORDS) and (story.video_url or from_x or is_immediate_story(story)):
+        return 6                          # earthquake, disaster, rescue
     if from_x and story.video_url:
-        return 5
+        return 5                          # other notable X videos
     if from_x:
         return 4
     if story.video_url:
         return 3
     if is_immediate_story(story):
-        return 2
-    return 1
+        return 2                          # breaking RSS
+    return 1                              # other RSS
+
+
+_TR_CHARS = set("çğıöşüÇĞİÖŞÜ")
+_TR_COMMON = {"ve", "bir", "bu", "için", "ile", "da", "de", "olarak", "sonra", "oldu", "olan", "gibi", "çok", "en", "ne", "mi", "değil", "var", "yok", "son", "dakika"}
+_EN_COMMON = {"the", "and", "of", "to", "in", "is", "with", "for", "on", "are", "was", "this", "that", "from", "by", "has", "have", "will"}
+
+
+def is_turkish(story: Story) -> bool:
+    """User's rule: only Turkish news. Rejects stories that read as another language."""
+    text = unicodedata.normalize("NFC", f"{story.title} {story.summary}")
+    words = re.findall(r"[^\W\d_]+", text.casefold())[:80]
+    if not words:
+        return False
+    tr_chars = sum(1 for char in text if char in _TR_CHARS)
+    tr_words = sum(1 for word in words if word in _TR_COMMON)
+    en_words = sum(1 for word in words if word in _EN_COMMON)
+    if tr_chars >= 2 or tr_words >= 2:
+        return en_words <= tr_words + tr_chars  # mostly Turkish
+    # No Turkish letters or words: accept only very short texts without English markers
+    return en_words == 0 and len(words) <= 6
 
 
 def is_breaking(story: Story) -> bool:
@@ -939,6 +976,56 @@ def fetch_feed(feed_url: str) -> list[Story]:
         return []
 
 
+MAX_VIDEO_PARTS = int(os.getenv("MAX_VIDEO_PARTS", "5"))
+
+
+def prepare_status_video_parts(video_url: str) -> list[str]:
+    """Download a source clip and cut it into WhatsApp-compatible MP4 parts of at most 90 seconds,
+    in order (0-90, 90-180, ...), so a long video is posted whole as consecutive Statuses."""
+    if shutil.which("ffmpeg") is None or shutil.which("ffprobe") is None:
+        raise RuntimeError("ffmpeg and ffprobe are required to split Status videos")
+    response = requests.get(video_url, headers={"User-Agent": USER_AGENT}, timeout=(20, 90), stream=True)
+    response.raise_for_status()
+    with tempfile.TemporaryDirectory(prefix="waha-status-") as directory:
+        source = os.path.join(directory, "source-video")
+        size = 0
+        with open(source, "wb") as output_file:
+            for chunk in response.iter_content(1024 * 1024):
+                if not chunk:
+                    continue
+                size += len(chunk)
+                if size > 250 * 1024 * 1024:
+                    raise ValueError("source video exceeds the safe download limit")
+                output_file.write(chunk)
+        probe = subprocess.run(
+            ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "default=noprint_wrappers=1:nokey=1", source],
+            check=True, capture_output=True, text=True, timeout=30,
+        )
+        duration = float(probe.stdout.strip())
+        if duration <= 0:
+            raise ValueError("video duration is missing")
+        part_count = max(1, int((duration - 0.5) // MAX_STATUS_VIDEO_SECONDS) + 1)
+        if part_count > MAX_VIDEO_PARTS:
+            # Too long for consecutive Statuses; skip rather than post a cut-off video
+            raise ValueError(f"video too long to post whole ({duration:.0f}s needs {part_count} parts, limit {MAX_VIDEO_PARTS})")
+        parts = []
+        for index in range(part_count):
+            output = os.path.join(directory, f"status-{index}.mp4")
+            start = index * MAX_STATUS_VIDEO_SECONDS
+            subprocess.run(
+                ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-ss", str(start), "-i", source,
+                 "-t", str(MAX_STATUS_VIDEO_SECONDS), "-map", "0:v:0", "-map", "0:a?",
+                 "-vf", "scale=min(1280\\,iw):-2", "-c:v", "libx264", "-preset", "veryfast",
+                 "-crf", "23", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "128k",
+                 "-movflags", "+faststart", output],
+                check=True, capture_output=True, timeout=240,
+            )
+            with open(output, "rb") as video_file:
+                parts.append("data:video/mp4;base64," + base64.b64encode(video_file.read()).decode("ascii"))
+        log(f"video prepared; source_seconds={duration:.1f}; parts={part_count}; temp_files_cleaned=true")
+        return parts
+
+
 def prepare_status_video(video_url: str) -> str:
     """Download a source clip and make a WhatsApp-compatible MP4 no longer than 90 seconds."""
     if shutil.which("ffmpeg") is None or shutil.which("ffprobe") is None:
@@ -1544,9 +1631,9 @@ def post_story(story: Story, session: str, h: dict[str, str], recipients: list[s
     caption = attribution
     if story.video_url:
         try:
-            video_url = prepare_status_video(story.video_url)
+            video_parts = prepare_status_video_parts(story.video_url)
         except Exception as exc:
-            log(f"video preparation failed; skipping instead of posting an unrelated text status ({type(exc).__name__})")
+            log(f"video preparation failed; skipping instead of posting an unrelated text status ({type(exc).__name__}: {exc})")
             return False
         title_lines = story.title.splitlines() or [story.title]
         if len(story.title) <= 500:
@@ -1555,19 +1642,25 @@ def post_story(story: Story, session: str, h: dict[str, str], recipients: list[s
             long_text = "\n".join(title_lines)
             footer = "\n" + attribution
             caption = long_text[:max(0, 950 - len(footer))].rstrip() + "…" + footer
-        body = {"file": {"mimetype": "video/mp4", "data": video_url.split(",", 1)[1], "filename": "status.mp4"}, "caption": caption, "convert": False}
-        if recipients is not None:
-            body["contacts"] = recipients
-        try:
-            result = requests.post(f"{WAHA_URL}/api/{session}/status/video", headers=h, json=body, timeout=120)
-        except requests.RequestException as exc:
-            log(f"video status request failed ({type(exc).__name__}); not retrying as a text-only post")
-            return False
-        if result.ok:
-            log(f"posted video status; score={story.score}; source={story.source}")
-            return True
-        log(f"video status failed HTTP {result.status_code}; not posting a duplicate text-only version of a video story")
-        return False
+        total = len(video_parts)
+        for index, part in enumerate(video_parts, start=1):
+            # Parts go out back to back; the full caption on the first, a short marker on the rest
+            part_caption = caption if index == 1 else f"({index}/{total}) {story.title[:200]}"
+            if total > 1 and index == 1:
+                part_caption = f"(1/{total})\n{caption}"
+            body = {"file": {"mimetype": "video/mp4", "data": part.split(",", 1)[1], "filename": f"status-{index}.mp4"}, "caption": part_caption, "convert": False}
+            if recipients is not None:
+                body["contacts"] = recipients
+            try:
+                result = requests.post(f"{WAHA_URL}/api/{session}/status/video", headers=h, json=body, timeout=180)
+            except requests.RequestException as exc:
+                log(f"video status part {index}/{total} request failed ({type(exc).__name__}); not retrying as a text-only post")
+                return index > 1  # earlier parts are already on the Status: record it so it is not reposted
+            if not result.ok:
+                log(f"video status part {index}/{total} failed HTTP {result.status_code}; not posting a text-only version")
+                return index > 1
+            log(f"posted video status part {index}/{total}; score={story.score}; source={story.source}")
+        return True
     if story.image_url:
         try:
             image_data, content_type = download_image_bytes(story.image_url)
@@ -1685,17 +1778,21 @@ def main_once(args: argparse.Namespace) -> int:
     now = dt.datetime.now(dt.timezone.utc)
     stories = []
     political = 0
+    foreign = 0
     for story in unique.values():
         if not story.published:
             continue
         if is_domestic_politics(story):
             political += 1
             continue
+        if not is_turkish(story):
+            foreign += 1
+            continue
         age_minutes = max(0, (now - story.published).total_seconds() / 60)
         max_age_minutes = story_age_limit_minutes(story)
         if age_minutes <= max_age_minutes:
             stories.append(story)
-    log(f"parsed {len(stories)} eligible stories within priority windows; skipped {political} domestic political stories")
+    log(f"parsed {len(stories)} eligible stories within priority windows; skipped {political} domestic political and {foreign} non-Turkish stories")
     if args.dry_run:
         for story in sorted(stories, key=lambda item: (story_priority(item), item.score, item.published), reverse=True)[:20]:
             print(json.dumps({"priority": story_priority(story), "score": story.score, "video": bool(story.video_url), "source": story.source, "title": story.title, "url": story.link, "published": story.published.isoformat()}, ensure_ascii=True))
@@ -1735,12 +1832,13 @@ def main_once(args: argparse.Namespace) -> int:
         log("all eligible stories match a posted URL or same-news headline; suppressing duplicates")
         return 0
     novel.sort(key=lambda item: (story_priority(item), item.score, item.published), reverse=True)
-    # Breaking news goes out right away; everything else waits for the regular interval (2h15m)
-    priority_due = not too_soon(last_posted, "PRIORITY_MIN_INTERVAL_MINUTES")
-    priority = [story for story in novel if is_priority_social(story)] if priority_due else []
-    breaking = [story for story in novel if is_breaking(story) and story not in priority]
+    # Only verified life-safety breaking news skips the regular interval (2h15m).
+    # Funny/viral X videos come first in the queue but wait for the interval like everything else
+    # (user's prompt of 2026-12-08: the emergency exception is never used for viral content).
+    priority = []
+    breaking = [story for story in novel if is_breaking(story)]
     normal_due = not too_soon(last_posted, "MIN_POST_INTERVAL_MINUTES")
-    normal = [story for story in novel if story not in priority and not is_breaking(story) and not normal_story_too_young(story)] if normal_due else []
+    normal = [story for story in novel if not is_breaking(story) and not normal_story_too_young(story)] if normal_due else []
     if not priority and not breaking and not normal:
         if normal_due:
             log("only young normal RSS stories remain; waiting until they are older")

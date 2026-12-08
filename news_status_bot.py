@@ -217,7 +217,8 @@ EMERGENCY_IMMEDIATE = os.getenv("EMERGENCY_IMMEDIATE", "true").lower() == "true"
 os.environ.setdefault("X_VIDEO_INTERVAL_MINUTES", "255")
 os.environ.setdefault("BREAKING_RSS_INTERVAL_MINUTES", "315")
 # Any two posts stay at least this far apart, whatever their kind, so the Status is not flooded
-os.environ.setdefault("ANY_POST_MIN_GAP_MINUTES", "30")
+# (user, 2026-12-08 night: 3h15m, raised from 30 min - too many Status posts)
+os.environ.setdefault("ANY_POST_MIN_GAP_MINUTES", "195")
 # User's priority posts (X funny/viral/violent videos, "went viral" news) skip the 2h15m wait
 # but keep at least this gap so the Status is not flooded
 # User's rule (2026-12-08, night): instant posts are back; two instant posts stay 3h15m apart

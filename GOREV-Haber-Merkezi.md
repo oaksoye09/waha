@@ -3,7 +3,8 @@
 > Bu dosya haber botunun **kural kitabıdır**. Kod ile bu yazı çeliştiğinde bu yazı esas alınır ve kod buna göre düzeltilir.
 >
 > - İlk sürüm: kullanıcının 8 Aralık 2026 tarihli uzun promptu.
-> - Güncelleme: 8 Aralık 2026. Paylaşım aralığı **4 saat 15 dakika** yapıldı; aynı gün konuşulan kurallar metne işlendi (bkz. Bölüm 0 ve 11).
+> - Güncelleme: 8 Aralık 2026. Paylaşım aralığı **4 saat 15 dakika** yapıldı; aynı gün konuşulan kurallar metne işlendi (bkz. Bölüm 0 ve 11). Siyasi haber yasağı kaldırıldı.
+> - Bu yazı dört botun hepsinde geçerlidir ve her birinde bir kopyası bulunur: PC bot klasörü, GitHub `core` (Oracle ve Render botları buradan çalışır), Fly.io imajı (`/opt/newsbot/`), Oracle sunucusu (`/opt/waha/`).
 > - Geçerli olduğu yerler: PC (Docker + WAHA), Oracle Cloud, Fly.io, Render. Değişiklikler dördüne birden uygulanır.
 
 ---
@@ -22,7 +23,8 @@
 | Kaynak kontrolü | Her **15 dakikada** bir (saat başı :00, :15, :30, :45). |
 | Video | Her parça en fazla **90 saniye**; uzun video sırayla bölünür, parçalar art arda paylaşılır (en fazla 5 parça). |
 | Dil | Yalnızca Türkçe kaynak ve Türkçe haber. |
-| Kullanıcı kuralları | Türkiye iç siyaseti (partiler, bakanlar, meclis, seçimler) **paylaşılmaz**. Açıklamada başlığın yanında birkaç tam cümlelik haber metni olur. Haberde il geçiyorsa il adı yazılır. |
+| Siyaset | Siyasi haberler (Türkiye iç siyaseti dahil) **paylaşılabilir**. Eski yasak 8 Aralık 2026'da kaldırıldı. |
+| Kullanıcı kuralları | Açıklamada başlığın yanında birkaç tam cümlelik haber metni olur. Haberde il geçiyorsa il adı yazılır. |
 
 ---
 
@@ -157,7 +159,7 @@ Son dakika RSS kaynaklarından gelen önemli ve doğrulanmış haberler.
 
 Aşağıdaki kategorilerdeki önemli gelişmeler:
 
-- Türkiye (iç siyaset hariç; bkz. kullanıcı kuralı).
+- Türkiye ve siyaset.
 - Dünya ve uluslararası ilişkiler.
 - Ekonomi ve finans.
 - Savunma sanayisi ve askerî teknoloji.
@@ -400,7 +402,7 @@ Kaynakların neden devre dışı bırakıldığını kayıt altında tut.
 
 Bütün haberleri aşağıdaki kategorilerden uygun olanına yerleştir.
 
-- **A. Türkiye:** Cumhurbaşkanlığı, bakanlıklar, kamu kurumları, TBMM, siyaset, belediyeler, kamu düzeni ve toplumsal gelişmeler. **Kullanıcı kuralı:** Türkiye iç siyaseti (partiler, bakanlar, meclis, seçimler) WhatsApp Durumunda paylaşılmaz.
+- **A. Türkiye:** Cumhurbaşkanlığı, bakanlıklar, kamu kurumları, TBMM, siyaset, belediyeler, kamu düzeni ve toplumsal gelişmeler. Siyasi haberler de paylaşılabilir.
 - **B. Dünya:** Diplomasi, uluslararası ilişkiler, savaşlar, çatışmalar, krizler, dünya ekonomisi ve uluslararası kuruluşlar. Yalnızca Türkçe kaynaklarla.
 - **C. Asayiş ve güvenlik:** Polis operasyonları, suç, soruşturmalar, silahlı olaylar, çatışmalar, kayıp kişiler, kurtarma, trafik ve iş kazaları, önemli adli gelişmeler.
 - **D. Afetler:** Deprem, tsunami riski, sel, yangın, orman yangını, heyelan, çığ, fırtına, aşırı sıcaklık, kuraklık, uyarılar ve kurtarma.
@@ -968,7 +970,7 @@ Bütün sistemler hazır olmadan kesintisiz çalışma garantisi verme.
 18. Anında paylaşımlar normal paylaşım sayacını sıfırlamaz.
 19. Kuyruk boşsa içerik uydurulmaz.
 20. Aynı haber ikinci kez yayımlanmaz.
-21. Türkiye iç siyaseti paylaşılmaz.
+21. Siyasi haberler de diğer haberler gibi paylaşılabilir.
 22. Windows + Docker + WAHA birinci yayın merkezidir.
 23. Oracle Cloud ikinci yayın merkezidir.
 24. Fly.io üçüncü yayın merkezidir.

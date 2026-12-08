@@ -9,6 +9,7 @@ on:
     branches: [core]
     paths:
       - news_status_bot.py
+      - GOREV-Haber-Merkezi.md
       - requirements-news.txt
       - Dockerfile.fly
       - deploy/fly-start.sh

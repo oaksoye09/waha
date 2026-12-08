@@ -12,6 +12,8 @@ RUN apt-get update \
     && /opt/newsbot/venv/bin/pip install --no-cache-dir -r /opt/newsbot/requirements-news.txt
 
 COPY news_status_bot.py /opt/newsbot/news_status_bot.py
+# The bot's rule book (görev yazısı); the same file is used on every bot
+COPY GOREV-Haber-Merkezi.md /opt/newsbot/GOREV-Haber-Merkezi.md
 COPY deploy/fly-start.sh /fly-start.sh
 RUN chmod 755 /fly-start.sh
 

@@ -134,6 +134,9 @@ POLITICAL_TERMS = (
 )
 
 
+BLOCK_DOMESTIC_POLITICS = os.getenv("BLOCK_DOMESTIC_POLITICS", "false").lower() == "true"
+
+
 def is_domestic_politics(story: "Story") -> bool:
     # Turkish-aware lowercase: plain casefold turns "İ" into "i" + combining dot
     text = f"{story.title} {story.summary}".replace("İ", "i").replace("I", "ı").lower()
@@ -1840,7 +1843,8 @@ def main_once(args: argparse.Namespace) -> int:
     for story in unique.values():
         if not story.published:
             continue
-        if is_domestic_politics(story):
+        # User's rule of 2026-12-08: political news may be posted too (the old ban is off by default)
+        if BLOCK_DOMESTIC_POLITICS and is_domestic_politics(story):
             political += 1
             continue
         if not is_turkish(story):
@@ -1850,7 +1854,8 @@ def main_once(args: argparse.Namespace) -> int:
         max_age_minutes = story_age_limit_minutes(story)
         if age_minutes <= max_age_minutes:
             stories.append(story)
-    log(f"parsed {len(stories)} eligible stories within priority windows; skipped {political} domestic political and {foreign} non-Turkish stories")
+    log(f"parsed {len(stories)} eligible stories within priority windows; skipped {foreign} non-Turkish stories"
+        + (f" and {political} domestic political stories" if BLOCK_DOMESTIC_POLITICS else "; political news allowed"))
     if args.dry_run:
         for story in sorted(stories, key=lambda item: (story_priority(item), item.score, item.published), reverse=True)[:20]:
             print(json.dumps({"priority": story_priority(story), "score": story.score, "video": bool(story.video_url), "source": story.source, "title": story.title, "url": story.link, "published": story.published.isoformat()}, ensure_ascii=True))

@@ -16,6 +16,7 @@
 | Normal paylaşım aralığı | **4 saat 15 dakika** (255 dakika). Son **normal** paylaşımdan itibaren sayılır. |
 | Anında paylaşılanlar | Komik, komik emojili, viral, sosyal medyada ilgi gören ve tepki çeken haberler; **çok önemli** son dakika haberleri. |
 | Çok önemli son dakika | Terör saldırısı, savaş, büyük afet, **5 ve üzeri** can kaybı, **5 ve üzeri büyüklükte** deprem. Tek ve taze bir olay olmalı. Yurt dışındaki bir saldırı veya çatışma ancak **5 ve üzeri** can kaybı varsa çok önemli sayılır ("Afganistan'da karakol vuruldu: 3 ölü" sayılmaz); Türkiye'yi ilgilendiren olaylarda (şehit, Türk ili adı) bu sınır yoktur. Sayılmayanlar: dava, duruşma, yıl dönümü, anma haberleri; zaman içinde biriken toplamlar ("bu yana", "bugüne kadar", "toplam", "bu yıl"); soru veya analiz haberleri ("neden artıyor?", rapor, istatistik). |
+| Anında sırası | Anında paylaşılacaklar arasında da **videolu haber önce** gelir: videosuz çok önemli haber, bekleyen komik/viral bir videonun önüne geçmez. |
 | Kural 1 (koruma) | Anında paylaşımlar arasında **en az 30 dakika** olur. Son paylaşım zamanı hem WhatsApp Durum listesinden hem botun kendi kaydından alınır (WhatsApp yeni paylaşımı birkaç dakika geç gösterebilir). |
 | Kural 2 (koruma) | Anında paylaşımlar normal paylaşım **sayacını sıfırlamaz**. |
 | Video önceliği | **Öncelik her zaman videolu haberlerdedir.** Anında paylaşımlarda da normal sırada da videolu haber videosuzun önüne geçer. |

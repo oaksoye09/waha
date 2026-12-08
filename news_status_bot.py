@@ -2047,6 +2047,10 @@ def main_once(args: argparse.Namespace) -> int:
     if priority:
         log(f"{len(priority)} funny/viral/reaction stories; posting without waiting for the interval")
         batches.append((priority[:5], True))
+    # User's rule: video stories always first. A funny/viral video goes before
+    # very important news that has no video (08:45 on 2026-12-08 posted a photo
+    # while two instant X videos were waiting)
+    batches.sort(key=lambda entry: any(item.video_url for item in entry[0]), reverse=True)
     if normal:
         # X videos, then breaking RSS, then other RSS (user's order)
         batches.append((normal[:5], False))
@@ -2061,6 +2065,7 @@ def main_once(args: argparse.Namespace) -> int:
             if story.image_url:
                 log(f"image taken from the article page; source={story.source}")
         with_media = [story for story in batch if story.video_url or story.image_url]
+        with_media.sort(key=lambda item: bool(item.video_url), reverse=True)  # videos always first
         if with_media:
             # When several outlets cover the same event, post only the one with the best image
             best = best_image_story(with_media[0], novel)

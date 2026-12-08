@@ -1968,7 +1968,9 @@ def main_once(args: argparse.Namespace) -> int:
     novel.sort(key=lambda item: (queue_rank(item), story_priority(item), item.score, item.published), reverse=True)
     instant_due = not too_soon(last_posted, "PRIORITY_MIN_INTERVAL_MINUTES")
     priority = [story for story in novel if is_instant_social(story) and score_of(story) >= INSTANT_MIN_SCORE] if instant_due else []
-    breaking = [story for story in novel if is_breaking(story) and story not in priority and score_of(story) >= INSTANT_MIN_SCORE] if EMERGENCY_IMMEDIATE else []
+    # Guard rule 1 applies to every instant post, very important news included: at least 30 minutes apart
+    breaking = [story for story in novel if is_breaking(story) and story not in priority
+                and score_of(story) >= INSTANT_MIN_SCORE] if EMERGENCY_IMMEDIATE and instant_due else []
     priority.sort(key=lambda item: (bool(item.video_url), score_of(item), item.score), reverse=True)
     # Counted from the last normal post (an instant post does not push the queue back),
     # but never less than 30 minutes after any post so the Status is not flooded

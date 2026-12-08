@@ -215,7 +215,7 @@ os.environ.setdefault("PRIORITY_MIN_INTERVAL_MINUTES", "135")
 # Text-only breaking posts (no image or video) keep at least this gap from the last post
 os.environ.setdefault("BREAKING_TEXT_MIN_INTERVAL_MINUTES", "30")
 # A normal post waits at least this long after any post (also after an emergency one)
-os.environ.setdefault("NORMAL_AFTER_ANY_POST_MINUTES", "135")
+os.environ.setdefault("NORMAL_AFTER_ANY_POST_MINUTES", "255")
 BREAKING_MAX_AGE_MINUTES = int(os.getenv("BREAKING_MAX_AGE_MINUTES", "30"))
 # Normal RSS stories used to wait until 135 minutes old; with a 2-hour look-back that would let none through
 RSS_NORMAL_DELAY_MINUTES = int(os.getenv("RSS_NORMAL_DELAY_MINUTES", "0"))

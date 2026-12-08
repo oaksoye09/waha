@@ -208,6 +208,8 @@ os.environ.setdefault("MIN_POST_INTERVAL_MINUTES", "135")
 os.environ.setdefault("PRIORITY_MIN_INTERVAL_MINUTES", "30")
 # Text-only breaking posts (no image or video) keep at least this gap from the last post
 os.environ.setdefault("BREAKING_TEXT_MIN_INTERVAL_MINUTES", "30")
+# A normal post waits at least this long after any post (also after an emergency one)
+os.environ.setdefault("NORMAL_AFTER_ANY_POST_MINUTES", "30")
 BREAKING_MAX_AGE_MINUTES = int(os.getenv("BREAKING_MAX_AGE_MINUTES", "60"))
 RSS_NORMAL_DELAY_MINUTES = 135
 # An X video with this many views counts as viral even without a keyword
@@ -319,9 +321,16 @@ def is_breaking(story: Story) -> bool:
     if (dt.datetime.now(dt.timezone.utc) - story.published).total_seconds() / 60 > BREAKING_MAX_AGE_MINUTES:
         return False
     text = _text_of(story)
+    # Court cases, anniversaries and memorials about a past event are not a live emergency
+    if any(_contains_news_term(text, word) for word in PAST_EVENT_WORDS):
+        return False
     return (any(_contains_news_term(text, word) for word in MAJOR_EVENT_WORDS)
             or has_many_deaths(text)
             or has_major_earthquake(text, minimum=5.0))
+
+
+PAST_EVENT_WORDS = ("dava", "davası", "davasında", "duruşma", "mahkeme", "iddianame", "sanık", "hapis cezası", "karar çıktı",
+                    "yıl dönümü", "yıldönümü", "anma", "anıldı", "yıl önce", "yıllar önce", "belgesel", "tazminat")
 
 
 def normal_story_too_young(story: Story) -> bool:
@@ -1199,8 +1208,26 @@ def save_story_record(path: str, story: Story) -> None:
         return
     records = _read_state(path)
     now = dt.datetime.now(dt.timezone.utc).isoformat()
-    records[canonical_url(story.link)] = {"timestamp": now, "posted_at": now, "fingerprint": story_fingerprint(story), "title": story.title}
+    records[canonical_url(story.link)] = {"timestamp": now, "posted_at": now, "fingerprint": story_fingerprint(story), "title": story.title,
+                                          "breaking": is_breaking(story)}
     _write_state(path, records)
+
+
+def last_normal_post_time(path: str, last_posted: float | None) -> float | None:
+    """User's rule: the 2h15m schedule counts from the last NORMAL post. If the newest Status on the
+    account is one of this bot's emergency posts, use this bot's last regular post instead."""
+    if last_posted is None:
+        return None
+    breaking_times, normal_times = [], []
+    for record in _read_state(path).values():
+        try:
+            stamp = dt.datetime.fromisoformat(record["posted_at"]).timestamp()
+        except (KeyError, TypeError, ValueError):
+            continue
+        (breaking_times if record.get("breaking") else normal_times).append(stamp)
+    if breaking_times and abs(max(breaking_times) - last_posted) <= 180 and (not normal_times or max(breaking_times) > max(normal_times)):
+        return max(normal_times) if normal_times else None
+    return last_posted
 
 
 def save_posted_url(path: str, url: str) -> None:
@@ -1837,7 +1864,10 @@ def main_once(args: argparse.Namespace) -> int:
     # (user's prompt of 2026-12-08: the emergency exception is never used for viral content).
     priority = []
     breaking = [story for story in novel if is_breaking(story)]
-    normal_due = not too_soon(last_posted, "MIN_POST_INTERVAL_MINUTES")
+    # Counted from the last normal post (an emergency post does not push the queue back),
+    # but never less than 30 minutes after any post so the Status is not flooded
+    normal_due = (not too_soon(last_normal_post_time(state_path, last_posted), "MIN_POST_INTERVAL_MINUTES")
+                  and not too_soon(last_posted, "NORMAL_AFTER_ANY_POST_MINUTES"))
     normal = [story for story in novel if not is_breaking(story) and not normal_story_too_young(story)] if normal_due else []
     if not priority and not breaking and not normal:
         if normal_due:

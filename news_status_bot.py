@@ -205,7 +205,7 @@ def story_priority(story: Story) -> int:
 # User's rule (2026-12-08): one post every 4h15m wherever the bot runs, breaking news included
 os.environ.setdefault("MIN_POST_INTERVAL_MINUTES", "255")
 # Breaking news no longer skips the interval; set to "true" to post verified emergencies at once again
-EMERGENCY_IMMEDIATE = os.getenv("EMERGENCY_IMMEDIATE", "false").lower() == "true"
+EMERGENCY_IMMEDIATE = os.getenv("EMERGENCY_IMMEDIATE", "true").lower() == "true"
 # User's priority posts (X funny/viral/violent videos, "went viral" news) skip the 2h15m wait
 # but keep at least this gap so the Status is not flooded
 os.environ.setdefault("PRIORITY_MIN_INTERVAL_MINUTES", "30")
@@ -298,6 +298,19 @@ def story_priority(story: Story) -> int:
     return 1                              # other RSS
 
 
+REACTION_WORDS = ("tepki çekti", "tepki çeken", "tepki yağdı", "tepki gösterdi", "tepkilere neden", "tepki topladı",
+                  "tartışma yarattı", "tartışma konusu", "tartışma başlattı", "beğeni topladı", "takdir topladı")
+
+
+def is_instant_social(story: Story) -> bool:
+    """User's rule: funny, funny-emoji, viral, 'got attention on social media' or 'drew reactions' stories go out at once."""
+    text = _text_of(story)
+    return (any(_contains_news_term(text, word) for word in FUNNY_WORDS)
+            or any(char in FUNNY_EMOJIS for char in text)
+            or any(_contains_news_term(text, word) for word in SOCIAL_VIRAL_WORDS + REACTION_WORDS)
+            or (story.source.startswith("x.com/") and story.views >= VIRAL_X_VIEWS))
+
+
 def queue_rank(story: Story) -> int:
     """User's posting order: X videos first, then breaking RSS news, then other RSS; X posts without a video last."""
     from_x = story.source.startswith("x.com/")
@@ -340,8 +353,9 @@ def is_breaking(story: Story) -> bool:
     # Court cases, anniversaries and memorials about a past event are not a live emergency
     if any(_contains_news_term(text, word) for word in PAST_EVENT_WORDS):
         return False
+    # Only very important news: terror, war, disasters, 5+ deaths, earthquakes of magnitude 5 or more
     return (any(_contains_news_term(text, word) for word in MAJOR_EVENT_WORDS)
-            or has_many_deaths(text)
+            or has_many_deaths(text, minimum=5)
             or has_major_earthquake(text, minimum=5.0))
 
 
@@ -1219,13 +1233,14 @@ def load_recent_titles(path: str, hours: int = 24) -> list[str]:
     return titles
 
 
-def save_story_record(path: str, story: Story) -> None:
+def save_story_record(path: str, story: Story, instant: bool = False) -> None:
     if not path:
         return
     records = _read_state(path)
     now = dt.datetime.now(dt.timezone.utc).isoformat()
     records[canonical_url(story.link)] = {"timestamp": now, "posted_at": now, "fingerprint": story_fingerprint(story), "title": story.title,
-                                          "breaking": EMERGENCY_IMMEDIATE and is_breaking(story)}
+                                          # Posted outside the 4h15m schedule (instant); such posts do not reset it
+                                          "breaking": instant}
     _write_state(path, records)
 
 
@@ -1878,13 +1893,15 @@ def main_once(args: argparse.Namespace) -> int:
     # Only verified life-safety breaking news skips the regular interval (2h15m).
     # Funny/viral X videos come first in the queue but wait for the interval like everything else
     # (user's prompt of 2026-12-08: the emergency exception is never used for viral content).
-    priority = []
-    breaking = [story for story in novel if is_breaking(story)] if EMERGENCY_IMMEDIATE else []
+    # User's rule (2026-12-08): funny, funny-emoji, viral, "got attention / drew reactions" stories and
+    # very important breaking news go out at once (30 min apart at least); everything else waits 4h15m.
+    priority = [story for story in novel if is_instant_social(story)] if not too_soon(last_posted, "PRIORITY_MIN_INTERVAL_MINUTES") else []
+    breaking = [story for story in novel if is_breaking(story) and story not in priority] if EMERGENCY_IMMEDIATE else []
     # Counted from the last normal post (an emergency post does not push the queue back),
     # but never less than 30 minutes after any post so the Status is not flooded
     normal_due = (not too_soon(last_normal_post_time(state_path, last_posted), "MIN_POST_INTERVAL_MINUTES")
                   and not too_soon(last_posted, "NORMAL_AFTER_ANY_POST_MINUTES"))
-    normal = [story for story in novel if story not in breaking and not normal_story_too_young(story)] if normal_due else []
+    normal = [story for story in novel if story not in breaking and story not in priority and not normal_story_too_young(story)] if normal_due else []
     if not priority and not breaking and not normal:
         if normal_due:
             log("only young normal RSS stories remain; waiting until they are older")
@@ -1903,20 +1920,19 @@ def main_once(args: argparse.Namespace) -> int:
     # once the interval (2h15m) is over. Regular stories need media, so the
     # next best few are tried as well.
     batches = []
-    if priority:
-        # User's first choice: funny/viral/violent X videos and viral news, without waiting 2h15m
-        log(f"{len(priority)} priority social stories (viral/funny/violent videos); posting without the 2h15m wait")
-        batches.append(priority[:5])
     if breaking:
-        log(f"{len(breaking)} breaking stories; posting without waiting for the interval")
+        log(f"{len(breaking)} very important breaking stories; posting without waiting for the interval")
         # X and video stories first, then those with an image, then text-only ones
         breaking.sort(key=lambda item: (story_priority(item), bool(item.video_url or item.image_url)), reverse=True)
-        batches.append(breaking[:5])
+        batches.append((breaking[:5], True))
+    if priority:
+        log(f"{len(priority)} funny/viral/reaction stories; posting without waiting for the interval")
+        batches.append((priority[:5], True))
     if normal:
-        # A due X post or video goes before breaking RSS news (user's order)
-        batches.append(normal[:5])
+        # X videos, then breaking RSS, then other RSS (user's order)
+        batches.append((normal[:5], False))
     text_ok = bool(breaking) and not too_soon(last_posted, "BREAKING_TEXT_MIN_INTERVAL_MINUTES")
-    for batch in batches:
+    for batch, instant in batches:
         # Stories with their own image or video first; then the best story
         # without media gets a news card (breaking news: a text Status if the
         # card cannot be made)
@@ -1939,7 +1955,7 @@ def main_once(args: argparse.Namespace) -> int:
                 continue
             if post_story(chosen, session, h, recipients, allow_text=card and is_breaking(chosen), allow_card=card):
                 save_posted_url(state_path, chosen.link)
-                save_story_record(state_path, chosen)
+                save_story_record(state_path, chosen, instant)
                 return 0
     return 0
 

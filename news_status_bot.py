@@ -36,10 +36,11 @@ FUNNY_WORDS = ("komik", "güldüren", "güldürdü", "kahkaha", "gülümseten", 
 VIDEO_WORDS = ("video", "videolu", "görüntü", "izle", "kamera", "son dakika görüntü")
 URGENT_WORDS = ("cinayet", "öldü", "öldürüldü", "öldürülen", "ölü bulundu", "hayatını kaybetti", "hayatını kaybeden", "can verdi", "ölüm", "silahlı saldırı", "silahla vuruldu", "vurularak öldürüldü", "kurşunlandı", "ateş açıldı", "silah sesleri", "bıçaklandı", "şüpheli ölüm", "son dakika", "operasyon", "baskın", "gözaltına alındı", "yakalandı", "tutuklandı")
 FUNNY_EMOJIS = set("😂🤣😅😆😹😜😝🤪🤭😄😁😛🤡")
-MAX_X_AGE_HOURS = 24
-MAX_RSS_BREAKING_AGE_MINUTES = 120
+# User's look-back windows (2026-12-08): X pages 16 hours, breaking news 30 minutes, other RSS 2 hours
+MAX_X_AGE_HOURS = int(os.getenv("MAX_X_AGE_HOURS", "16"))
+MAX_RSS_BREAKING_AGE_MINUTES = int(os.getenv("MAX_RSS_BREAKING_AGE_MINUTES", "30"))
 # A normal story waits until it is 135 minutes old; GitHub runs every 15 minutes, so it may be picked up a little later
-MAX_RSS_NORMAL_AGE_MINUTES = int(os.getenv("MAX_RSS_NORMAL_AGE_MINUTES", "135"))
+MAX_RSS_NORMAL_AGE_MINUTES = int(os.getenv("MAX_RSS_NORMAL_AGE_MINUTES", "120"))
 TRACKING_KEYS = {"fbclid", "gclid", "ref", "ref_src", "s", "si", "source", "utm_campaign", "utm_medium", "utm_source", "utm_term"}
 
 @dataclass
@@ -210,8 +211,9 @@ os.environ.setdefault("PRIORITY_MIN_INTERVAL_MINUTES", "30")
 os.environ.setdefault("BREAKING_TEXT_MIN_INTERVAL_MINUTES", "30")
 # A normal post waits at least this long after any post (also after an emergency one)
 os.environ.setdefault("NORMAL_AFTER_ANY_POST_MINUTES", "30")
-BREAKING_MAX_AGE_MINUTES = int(os.getenv("BREAKING_MAX_AGE_MINUTES", "60"))
-RSS_NORMAL_DELAY_MINUTES = 135
+BREAKING_MAX_AGE_MINUTES = int(os.getenv("BREAKING_MAX_AGE_MINUTES", "30"))
+# Normal RSS stories used to wait until 135 minutes old; with a 2-hour look-back that would let none through
+RSS_NORMAL_DELAY_MINUTES = int(os.getenv("RSS_NORMAL_DELAY_MINUTES", "0"))
 # An X video with this many views counts as viral even without a keyword
 VIRAL_X_VIEWS = int(os.getenv("VIRAL_X_VIEWS", "50000"))
 

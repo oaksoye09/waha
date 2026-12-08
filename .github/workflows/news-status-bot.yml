@@ -38,7 +38,7 @@ jobs:
       # Publishing stays off until the repository variable is set to "true"
       WAHA_STATUS_ENABLED: ${{ vars.WAHA_STATUS_ENABLED || 'false' }}
       # Normal stories post once they are 135 minutes old; runs are 15 minutes apart, so allow a wider window
-      MAX_RSS_NORMAL_AGE_MINUTES: '165'
+      MAX_RSS_NORMAL_AGE_MINUTES: '120'
       POSTED_URLS_FILE: /tmp/news-state/posted-urls.json
       # X refuses GitHub's servers; X pages are fetched through the Oracle server
       X_PROXY_URL: https://x.92-6-28-88.sslip.io
@@ -115,7 +115,7 @@ jobs:
       # Publishing stays off until the repository variable is set to "true"
       WAHA_STATUS_ENABLED: ${{ vars.WAHA_STATUS_ENABLED || 'false' }}
       # Normal stories post once they are 135 minutes old; runs are 15 minutes apart, so allow a wider window
-      MAX_RSS_NORMAL_AGE_MINUTES: '165'
+      MAX_RSS_NORMAL_AGE_MINUTES: '120'
       POSTED_URLS_FILE: /tmp/news-state/posted-urls.json
       # X refuses GitHub's servers; X pages are fetched through the Oracle server
       X_PROXY_URL: https://x.92-6-28-88.sslip.io

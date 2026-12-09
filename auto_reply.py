@@ -11,7 +11,7 @@ Render bir sunucu calistiramadigi icin GitHub isinde --poll ile son sohbetlere b
 
 Ayarlar: depodaki auto-reply.json (AR_CONFIG_URL), birkac dakikada bir okunur.
 """
-import json, os, sys, threading, time, urllib.error, urllib.request
+import datetime, json, os, sys, threading, time, urllib.error, urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 E = os.environ
@@ -35,8 +35,17 @@ CFG = {"enabled": E.get("AR_ENABLED_DEFAULT", "true") == "true", "mode": "ai", "
 STATE = {"fetched": 0.0}
 
 
+TR = datetime.timezone(datetime.timedelta(hours=3))  # Turkiye saati (UTC+3, yaz saati yok)
+GUNLER = ["Pazartesi", "Salı", "Çarşamba", "Perşembe", "Cuma", "Cumartesi", "Pazar"]
+
+
+def tr_now():
+    """Sunucu hangi saat diliminde olursa olsun Turkiye saati."""
+    return datetime.datetime.now(TR)
+
+
 def log(msg):
-    print(time.strftime("%Y-%m-%d %H:%M:%S"), f"[otomatik-cevap {ROLE}]", msg, flush=True)
+    print(tr_now().strftime("%Y-%m-%d %H:%M:%S"), f"[otomatik-cevap {ROLE}]", msg, flush=True)
 
 
 def refresh_config(force=False):
@@ -83,7 +92,10 @@ def llm_settings():
 
 def system_prompt():
     o = CFG.get("owner") or "Olcay"
+    n = tr_now()
     return (
+        f"Şu an Türkiye saatiyle {n.strftime('%d.%m.%Y')} {GUNLER[n.weekday()]}, saat {n.strftime('%H:%M')}. "
+        "Tarih, gün veya saat gerekirse bunu kullan; başka saat uydurma. "
         f"Sen {o}'ın WhatsApp ve Telegram'daki otomatik asistanısın. {o} şu an mesajlara bakamıyor. "
         "Karşı tarafın son mesajını oku ve ona uygun, doğal, kısa (1-3 cümle), kibar ve samimi bir cevap yaz. "
         "Hep aynı kalıp cümleyi tekrar etme; mesajın içeriğine göre cevap ver (selama selamla, soruya soruya göre). "
@@ -248,7 +260,7 @@ class Chats:
             t.start()
 
     def _fire(self, key, send):
-        day = time.strftime("%Y-%m-%d")
+        day = tr_now().strftime("%Y-%m-%d")
         with self.lock:
             if self.timers.pop(key, None) is None:
                 return

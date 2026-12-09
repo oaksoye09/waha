@@ -1,5 +1,9 @@
 {
   "enabled": true,
+  "mode": "ai",
   "text": "Şu an çevrimdışıyım, daha sonra size ulaşacağım.",
-  "cooldown_hours": 12
+  "prefix": "🤖 ",
+  "owner": "Olcay",
+  "cooldown_hours": 12,
+  "daily_max_per_chat": 10
 }

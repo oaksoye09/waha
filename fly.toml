@@ -38,6 +38,9 @@ swap_size_mb = 512
   WHATSAPP_HOOK_EVENTS = "message.revoked"
   # News status bot (deploy/fly-start.sh); posts through this machine's WAHA
   WAHA_STATUS_ENABLED = "true"
+  # Auto-reply AI (the key is the Fly secret AR_LLM_KEY, staged by update-waha.yml)
+  AR_LLM_URL = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
+  AR_LLM_MODEL = "gemini-3.1-flash-lite"
   NEWS_POLL_SECONDS = "60"
   POSTED_URLS_FILE = "/tmp/news-state/posted-urls.json"
   # X refuses most cloud servers; X pages are fetched through the Oracle server

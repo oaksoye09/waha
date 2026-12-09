@@ -164,6 +164,19 @@ jobs:
           flyctl secrets set -a "${FLY_APP}" --stage "WAHA_STATUS_BLOCKLIST=${list}" > /dev/null
           echo "Blocklist staged ($(printf '%s' "${list}" | tr -cd ',' | wc -c | awk '{print $1 + 1}') numbers)"
 
+      - name: Give the auto-reply its AI key
+        if: steps.plan.outputs.deploy == 'true'
+        shell: bash
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          set -euo pipefail
+          # Without it the Fly copy of auto_reply.py sends the fixed text instead of an AI reply
+          if [ -n "${GEMINI_API_KEY}" ]; then
+            flyctl secrets set -a "${FLY_APP}" --stage "AR_LLM_KEY=${GEMINI_API_KEY}" > /dev/null
+            echo "AI key staged"
+          fi
+
       - name: Deploy, rolling back if WAHA does not come up healthy
         if: steps.plan.outputs.deploy == 'true'
         shell: bash

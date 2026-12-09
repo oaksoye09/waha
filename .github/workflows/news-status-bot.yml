@@ -177,6 +177,9 @@ jobs:
         # Last in the order (PC -> Oracle -> Fly -> Render): answers chats nobody else answered
         env:
           AR_ROLE: render
+          AR_LLM_URL: https://generativelanguage.googleapis.com/v1beta/openai/chat/completions
+          AR_LLM_MODEL: gemini-3.1-flash-lite
+          AR_LLM_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: python auto_reply.py --poll || true
 
       - name: Restore what earlier runs posted

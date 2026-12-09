@@ -28,6 +28,9 @@ SENDER = E.get("AR_SENDER", "hermes" if ROLE == "hermes" else "waha")
 PORT = int(E.get("AR_PORT", "8090"))
 DATA = E.get("AR_DATA", "/data")
 PRIVATE = ("@c.us", "@s.whatsapp.net", "@lid")
+# Engel listesi (Durum engel listesiyle ayni numaralar): bunlara otomatik cevap gitmez
+BLOCKED = {"".join(ch for ch in n if ch.isdigit()) for src in ("AR_BLOCKLIST", "WAHA_STATUS_BLOCKLIST", "WAHA_STATUS_BLOCKLIST_EXTRA")
+           for n in E.get(src, "").replace(";", ",").replace("\n", ",").split(",")} - {""}
 HERMES_HEADER = "☤"  # Hermes'in WhatsApp baglantisi her mesajin basina bunu koyar
 
 CFG = {"enabled": E.get("AR_ENABLED_DEFAULT", "true") == "true", "mode": "ai", "text": DEFAULT_TEXT,
@@ -287,6 +290,8 @@ def wa_event(ev):
     key = chat_key(p, from_me)
     if not key or (ME["id"] and key == ME["id"]):
         return  # kendi kendine sohbet (Hermes)
+    if key in BLOCKED:
+        return  # engel listesindeki numara
     if time.time() - float(p.get("timestamp") or time.time()) > 300:
         return  # yeniden baglanirken gelen eski mesajlar
     if from_me:
@@ -363,6 +368,8 @@ def poll_once():
         chat, lm = c.get("id", ""), c.get("lastMessage") or {}
         if not is_private(chat) or _user(chat) == me_id or lm.get("fromMe"):
             continue
+        if (lid_to_phone(chat) if chat.endswith("@lid") else _user(chat)) in BLOCKED:
+            continue
         if not (DELAY <= now - float(lm.get("timestamp") or 0) <= 20 * 60):
             continue
         msgs = chat_messages(chat)
@@ -438,7 +445,7 @@ def main():
     refresh_config(force=True)
     url, key, _ = llm_settings()
     log(f"calisiyor ({'acik' if CFG['enabled'] else 'kapali'}, mod {CFG.get('mode')}, "
-        f"yapay zeka {'hazir' if url and key else 'yok, sabit metin'}, bekleme {DELAY} sn)")
+        f"yapay zeka {'hazir' if url and key else 'yok, sabit metin'}, bekleme {DELAY} sn, engel listesi {len(BLOCKED)} numara)")
     threading.Thread(target=ensure_webhook, daemon=True).start()
     threading.Thread(target=telegram_loop, daemon=True).start()
     ThreadingHTTPServer(("0.0.0.0", PORT), Hook).serve_forever()

@@ -14,6 +14,8 @@ RUN apt-get update \
 COPY news_status_bot.py /opt/newsbot/news_status_bot.py
 # The bot's rule book (görev yazısı); the same file is used on every bot
 COPY GOREV-Haber-Merkezi.md /opt/newsbot/GOREV-Haber-Merkezi.md
+# Automatic replies to WhatsApp messages (third in the order PC -> Oracle -> Fly -> Render)
+COPY auto_reply.py /opt/newsbot/auto_reply.py
 COPY deploy/fly-start.sh /fly-start.sh
 RUN chmod 755 /fly-start.sh
 

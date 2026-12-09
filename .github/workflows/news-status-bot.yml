@@ -172,6 +172,13 @@ jobs:
           done
           echo "::warning::WhatsApp session did not reach WORKING in time"
 
+      - name: Auto-reply to unanswered WhatsApp messages
+        if: steps.turn.outputs.go == 'true'
+        # Last in the order (PC -> Oracle -> Fly -> Render): answers chats nobody else answered
+        env:
+          AR_ROLE: render
+        run: python auto_reply.py --poll || true
+
       - name: Restore what earlier runs posted
         if: steps.turn.outputs.go == 'true'
         # Each run starts on a fresh machine; the posted-story list (30 days) is kept in the

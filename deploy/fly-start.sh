@@ -19,4 +19,15 @@ else
   echo "[newsbot] not started (NEWS_BOT_ENABLED=${NEWS_BOT_ENABLED:-true}; blocklist set: $([ -n "${WAHA_STATUS_BLOCKLIST:-}" ] && echo yes || echo no))"
 fi
 
+# Automatic replies (auto_reply.py): answers only when the PC and Oracle copies did not
+if [ "${AUTO_REPLY_ENABLED:-true}" = "true" ]; then
+  (
+    sleep 60
+    while true; do
+      AR_ROLE=fly AR_DATA=/tmp/auto-reply WAHA_URL="http://127.0.0.1:${PORT:-3000}"         AR_WEBHOOK_URL="http://127.0.0.1:8090/wa"         /opt/newsbot/venv/bin/python /opt/newsbot/auto_reply.py 2>&1 | sed -u 's/^/[auto-reply] /'
+      sleep 30
+    done
+  ) &
+fi
+
 exec /entrypoint.sh "$@"

@@ -19,7 +19,9 @@ SESSION = E.get("WAHA_SESSION", "default")
 CONFIG_URL = E.get("AR_CONFIG_URL", "https://raw.githubusercontent.com/oaksoye09/waha/core/auto-reply.json")
 DEFAULT_TEXT = "Şu an çevrimdışıyım, daha sonra size ulaşacağım."
 # Gelen mesajdan sonra bekleme: once PC cevap verir, digerleri ancak o cevap vermezse
-DELAY = {"pc": 20, "oracle": 45, "fly": 70, "render": 95}.get(ROLE, 45)
+DELAY = {"pc": 20, "oracle": 45, "hermes": 58, "fly": 70, "render": 95}.get(ROLE, 45)
+# "hermes": cevap Oracle'daki Hermes'in kendi WhatsApp baglantisindan gider (hermes send)
+SENDER = E.get("AR_SENDER", "hermes" if ROLE == "hermes" else "waha")
 PORT = int(E.get("AR_PORT", "8090"))
 DATA = E.get("AR_DATA", "/data")
 PRIVATE = ("@c.us", "@s.whatsapp.net", "@lid")
@@ -65,7 +67,14 @@ def is_private(chat):
 
 
 def send_wa(chat):
-    waha("/api/sendText", {"session": SESSION, "chatId": chat, "text": CFG.get("text") or DEFAULT_TEXT})
+    text = CFG.get("text") or DEFAULT_TEXT
+    if SENDER == "hermes":
+        import subprocess
+        jid = chat.replace("@c.us", "@s.whatsapp.net")
+        subprocess.run([E.get("HERMES_BIN", os.path.expanduser("~/.local/bin/hermes")), "send", "-q", "-t", "whatsapp:" + jid, text],
+                       check=True, timeout=60, capture_output=True)
+        return
+    waha("/api/sendText", {"session": SESSION, "chatId": chat, "text": text})
 
 
 # ---------------- Sohbet durumu (WhatsApp ve Telegram) ----------------
@@ -161,9 +170,8 @@ def ensure_webhook():
             current = cfg.get("webhooks") or []
             if any(h.get("url") == url and "message.any" in (h.get("events") or []) for h in current):
                 log("WhatsApp baglantisi hazir"); return
-            # Eski (yapay zekali) surumun adresi ve ayni adres cikarilir, gerisi korunur
-            cfg["webhooks"] = [h for h in current if h.get("url") != url and not h.get("url", "").endswith("/wa")] \
-                + [{"url": url, "events": ["message.any"]}]
+            # Ayni oturuma bagli diger kopyalarin adresleri korunur (Oracle'da hem servis hem Hermes sirasi var)
+            cfg["webhooks"] = [h for h in current if h.get("url") != url] + [{"url": url, "events": ["message.any"]}]
             waha(f"/api/sessions/{SESSION}", {"config": cfg}, method="PUT")
             log("WhatsApp mesajlari bu programa yonlendirildi"); return
         except Exception as e:

@@ -120,22 +120,64 @@ chats = Chats()
 ME = {"id": ""}
 
 
+LID_CACHE = {}
+
+
+def _user(jid):
+    return str(jid or "").split("@")[0].split(":")[0]
+
+
+def lid_to_phone(lid):
+    """@lid kimligini telefon numarasina cevirir (WAHA'nin lids listesi); bulamazsa None."""
+    if lid in LID_CACHE:
+        return LID_CACHE[lid]
+    phone = None
+    try:
+        r = waha(f"/api/{SESSION}/lids/{urllib.request.quote(lid)}") or {}
+        pn = r.get("pn") or r.get("phone") or ""
+        phone = _user(pn) or None
+    except Exception:
+        pass
+    LID_CACHE[lid] = phone
+    return phone
+
+
+def chat_key(p, from_me):
+    """Ayni kisi gelen mesajda @lid, giden mesajda telefon numarasiyla gelebilir; ikisini ayni anahtara indirger."""
+    info = (p.get("_data") or {}).get("Info") or {}
+    cands = [info.get("RecipientAlt") if from_me else info.get("SenderAlt"), info.get("Chat"),
+             p.get("to") if from_me else p.get("from")]
+    cands = [c for c in cands if isinstance(c, str) and c]
+    for c in cands:
+        if c.endswith(("@s.whatsapp.net", "@c.us")):
+            return _user(c)
+    for c in cands:
+        if c.endswith("@lid"):
+            return lid_to_phone(c) or "lid:" + _user(c)
+    return None
+
+
 def wa_event(ev):
     if ev.get("event") not in ("message", "message.any"):
         return
     p = ev.get("payload") or {}
     from_me = bool(p.get("fromMe"))
-    chat = p.get("to") if from_me else p.get("from")
-    if not is_private(chat):
+    info = (p.get("_data") or {}).get("Info") or {}
+    chat_jid = info.get("Chat") or (p.get("to") if from_me else p.get("from")) or ""
+    if not is_private(chat_jid) or info.get("IsGroup"):
         return
-    if ME["id"] and chat.split("@")[0].split(":")[0] == ME["id"]:
+    key = chat_key(p, from_me)
+    if not key:
+        return
+    if ME["id"] and key == ME["id"]:
         return  # kendi kendine sohbet (Hermes)
     if time.time() - float(p.get("timestamp") or time.time()) > 300:
         return  # yeniden baglanirken gelen eski mesajlar
     if from_me:
-        chats.answered("wa:" + chat)
+        chats.answered("wa:" + key)
     else:
-        chats.incoming("wa:" + chat, lambda: send_wa(chat), DELAY)
+        reply_to = p.get("from")
+        chats.incoming("wa:" + key, lambda: send_wa(reply_to), DELAY)
 
 
 class Hook(BaseHTTPRequestHandler):

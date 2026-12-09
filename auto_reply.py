@@ -435,7 +435,20 @@ def poll_once():
     now = time.time()
     me_id = _user((waha(f"/api/sessions/{SESSION}/me") or {}).get("id", ""))
     sent = 0
-    for c in waha(f"/api/{SESSION}/chats/overview?limit=30") or []:
+    try:
+        chat_list = waha(f"/api/{SESSION}/chats/overview?limit=30") or []
+    except Exception as e:
+        # Render'daki WAHA (PostgreSQL) bu uca hata veriyor; duz sohbet listesi + son mesaj okunur
+        log(f"sohbet ozeti okunamadi, duz liste kullaniliyor: {str(e)[:60]}")
+        chat_list = []
+        # Not: bu WAHA'da "limit" ile siralama birlikte hata veriyor; limitsiz hali en yeni 20 sohbeti verir
+        plain = waha(f"/api/{SESSION}/chats?sortBy=conversationTimestamp&sortOrder=desc") or []
+        plain = sorted(plain, key=lambda c: float(c.get("conversationTimestamp") or 0), reverse=True)[:30]
+        for c in plain:
+            if is_private(c.get("id", "")):
+                last = sorted(chat_messages(c["id"], 1) or [{}], key=lambda m: float(m.get("timestamp") or 0))[-1]
+                chat_list.append({"id": c["id"], "lastMessage": last})
+    for c in chat_list:
         chat, lm = c.get("id", ""), c.get("lastMessage") or {}
         if not is_private(chat) or _user(chat) == me_id or lm.get("fromMe"):
             continue

@@ -110,8 +110,8 @@ class Chats:
                 return
             self.quiet_until[key] = time.time() + cooldown()
         try:
-            send()
-            log(f"cevap gonderildi ({key[:2]})")
+            if send() is not False:
+                log(f"cevap gonderildi ({key[:2]})")
         except Exception as e:
             log(f"gonderilemedi: {str(e)[:100]}")
 
@@ -177,7 +177,24 @@ def wa_event(ev):
         chats.answered("wa:" + key)
     else:
         reply_to = p.get("from")
-        chats.incoming("wa:" + key, lambda: send_wa(reply_to), DELAY)
+
+        def send():
+            # Program yeniden baslamis olsa bile: sen (ya da baska bir kopya) son 12 saatte bu sohbete
+            # yazdiysan cevap gitmez. Sohbet gecmisine WhatsApp'tan bakilir.
+            if owner_wrote_recently(reply_to):
+                log("sohbete son 12 saatte yazilmis; cevap gonderilmedi")
+                return False
+            send_wa(reply_to)
+        chats.incoming("wa:" + key, send, DELAY)
+
+
+def owner_wrote_recently(chat):
+    try:
+        msgs = waha(f"/api/{SESSION}/chats/{urllib.request.quote(chat)}/messages?limit=30&downloadMedia=false") or []
+    except Exception:
+        return False
+    now = time.time()
+    return any(m.get("fromMe") and now - float(m.get("timestamp") or 0) < cooldown() for m in msgs)
 
 
 class Hook(BaseHTTPRequestHandler):

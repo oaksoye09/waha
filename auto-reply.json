@@ -5,5 +5,6 @@
   "prefix": "🤖 ",
   "owner": "Olcay",
   "cooldown_hours": 12,
-  "daily_max_per_chat": 10
+  "daily_max_per_chat": 10,
+  "use_names": true
 }

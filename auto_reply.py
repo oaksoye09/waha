@@ -11,7 +11,7 @@ Render bir sunucu calistiramadigi icin GitHub isinde --poll ile son sohbetlere b
 
 Ayarlar: depodaki auto-reply.json (AR_CONFIG_URL), birkac dakikada bir okunur.
 """
-import json, os, sys, threading, time, urllib.request
+import json, os, sys, threading, time, urllib.error, urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 E = os.environ
@@ -156,6 +156,37 @@ def history_of(msgs):
                     text = text[len(p):].strip()
         out.append(("me" if m.get("fromMe") else "them", text))
     return out
+
+
+COORD = E.get("AR_COORDINATOR_URL", "https://hook.92-5-140-225.sslip.io").rstrip("/")
+
+
+def claim(msg_key):
+    """Ayni mesaja birden fazla kopya cevap vermesin: Oracle'daki koordinatorden "bu mesaj benim" kaydi alinir.
+    Kaydi ilk alan cevaplar (False = baska kopya almis). Koordinatore ulasilamazsa (Oracle kapali) sohbet
+    gecmisi kontrolune guvenilir."""
+    body = json.dumps({"bot": ("ar-" + ROLE)[:20], "url": "otomatik-cevap:" + msg_key, "title": ""}).encode()
+    req = urllib.request.Request(COORD + "/bot/claim", body, {"Content-Type": "application/json", "X-Api-Key": WAHA_KEY})
+    try:
+        with urllib.request.urlopen(req, timeout=15):
+            return True
+    except urllib.error.HTTPError as e:
+        if e.code == 409:
+            return False
+        return True
+    except Exception:
+        return True
+
+
+def last_incoming_id(msgs, fallback=""):
+    inc = [m for m in msgs if not m.get("fromMe")]
+    if not inc:
+        return str(fallback)
+    m = max(inc, key=lambda m: float(m.get("timestamp") or 0))
+    mid = m.get("id")
+    mid = str(mid.get("_serialized") or mid.get("id") if isinstance(mid, dict) else mid)
+    # Kimligin sohbet kismi kopyadan kopyaya (@lid / @c.us) degisebilir; mesajin kendi kodu ayni kalir
+    return mid.split("_")[-1]
 
 
 def owner_wrote_recently(msgs):
@@ -306,6 +337,9 @@ def wa_event(ev):
         newest = max(msgs, key=lambda m: float(m.get("timestamp") or 0), default=None)
         if newest and newest.get("fromMe"):
             return False  # bu arada baska bir kopya cevap vermis
+        if not claim(f"{key}:{last_incoming_id(msgs, p.get('id'))}"):
+            log("bu mesaja baska bir kopya cevap veriyor; gonderilmedi")
+            return False
         send_wa(reply_to, reply_text(history_of(msgs) if msgs else [("them", (p.get("body") or "").strip())]))
     chats.incoming("wa:" + key, send, DELAY)
 
@@ -367,6 +401,9 @@ def poll_once():
             continue
         msgs = chat_messages(chat)
         if owner_wrote_recently(msgs):
+            continue
+        ck = lid_to_phone(chat) if chat.endswith("@lid") else _user(chat)
+        if not claim(f"{ck or chat}:{last_incoming_id(msgs, lm.get('id'))}"):
             continue
         try:
             send_wa(chat, reply_text(history_of(msgs))); sent += 1

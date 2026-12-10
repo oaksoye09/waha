@@ -187,6 +187,20 @@ def tier_of(model):
     return 0 if (PREMIUM_RE.search(model) and not FREE_HINT_RE.search(model)) else 1
 
 
+def is_paid(model):
+    """Kullanici istegi (2026-12-10): ucretliler cikarilsin. OpenRouter'da sadece ':free' modeller ucretsiz
+    (digerleri deneme kredisini harcar); Gemini'nin guclu modelleri (Pro, 4, 3.6+ Flash) gunde ~20 hakli ve
+    normalde ucretli. Groq'un modelleri ucretsiz."""
+    if model.startswith("openrouter/"):
+        return ":free" not in model
+    if model.startswith("groq/"):
+        return False
+    return tier_of(model) == 0
+
+
+SMALL_RE = _re.compile(r"[-/:_]([0-9]|1[0-9])(\.\d+)?b([-:_.]|$)|qwen3\.8-27b", _re.I)  # Turkcesi zayif kucuk modeller (<20B)
+
+
 def _list_models(url, key):
     base = url.rsplit("/chat/completions", 1)[0]
     req = urllib.request.Request(base + "/models", headers={"Authorization": "Bearer " + key})
@@ -213,7 +227,8 @@ def rank_models():
             log(f"model listesi alinamadi: {str(e)[:60]}")
             found = []
         for m in dict.fromkeys([m for m, _ in models] + found):
-            jobs.append((n, url, key, m))
+            if not is_paid(m) and not SMALL_RE.search(m):
+                jobs.append((n, url, key, m))
 
     def probe(job):
         n, url, key, m = job
@@ -276,9 +291,10 @@ def model_chain():
         if p:
             have = {(it[0], it[2]) for it in items}
             items += [(p[0], p[1], m, est + 100, tier_of(m)) for m, est in p[2] if (p[0], m) not in have]
+    items = [it for it in items if not is_paid(it[2]) and not SMALL_RE.search(it[2])]
     now = time.time()
     live = [it for it in items if BENCHED.get((it[0], it[2]), 0) < now] or items[-1:]
-    live.sort(key=lambda it: (it[4], SPEED.get((it[0], it[2]), it[3])))
+    live.sort(key=lambda it: SPEED.get((it[0], it[2]), it[3]))  # sadece hiz (ucretliler zaten cikarildi)
     return [it[:4] for it in live]
 
 
@@ -295,9 +311,10 @@ def clean_text(t):
     return t.strip()
 
 
-def llm_call(msgs, max_tokens, temperature=0.5, timeout=60):
+def _llm_one(item, msgs, max_tokens, temperature=0.5, timeout=60):
+    """Tek bir modeli dener: (metin) ya da hata firlatir. Hiz/kota kaydini da tutar."""
     last = None
-    for url, key, model, _ in model_chain():
+    for url, key, model, _ in [item]:
         body = json.dumps({"model": model, "messages": msgs, "max_tokens": max_tokens,
                            "temperature": temperature}).encode()
         req = urllib.request.Request(url, body, {"Content-Type": "application/json", "Authorization": "Bearer " + key})
@@ -332,6 +349,32 @@ def llm_call(msgs, max_tokens, temperature=0.5, timeout=60):
         except Exception as e:
             last = e
             _note_speed(url, model, timeout)
+    raise last or RuntimeError("model yok")
+
+
+RACE_N = int(E.get("AR_RACE_N", "4"))
+
+
+def llm_call(msgs, max_tokens, temperature=0.5, timeout=60):
+    """Kullanici istegi: en hizli RACE_N ucretsiz model AYNI ANDA calisir, ilk dogru cevap kazanir.
+    Hepsi basarisiz olursa siradaki gruba gecilir."""
+    from concurrent.futures import ThreadPoolExecutor, as_completed
+    chain = model_chain()
+    last = None
+    for i in range(0, len(chain), RACE_N):
+        group = chain[i:i + RACE_N]
+        ex = ThreadPoolExecutor(len(group))
+        futs = [ex.submit(_llm_one, it, msgs, max_tokens, temperature, timeout) for it in group]
+        try:
+            for f in as_completed(futs):
+                try:
+                    text = f.result()
+                    if text:
+                        return text
+                except Exception as e:
+                    last = e
+        finally:
+            ex.shutdown(wait=False, cancel_futures=True)
     raise last or RuntimeError("model yok")
 
 

@@ -173,10 +173,10 @@ def _provider(n):
 # ---- Model siralamasi: once guclu (normalde ucretli) modeller, sonra ucretsizler; ikisi de hizlidan yavasa ----
 import re as _re
 PREMIUM_RE = _re.compile(r"(^|[/-])pro([-/]|$)|gemini-4|gemini-3\.[6-9]-flash|omni|ultra|opus|sonnet|claude|gpt-5|"
-                         r"gpt-4|(^|/)o[34](-|$)|grok|kimi|glm-5|deepseek|qwen3\.[5-9]|llama-4|mistral-large", _re.I)
+                         r"gpt-4|(^|/)o[34](-|$)|grok|kimi|glm-5|deepseek|gpt-oss-120b|70b|405b|235b|maverick|llama-4|mistral-large", _re.I)
 FREE_HINT_RE = _re.compile(r"lite|gemma|nano|(^|[-/:_])mini|small|tiny|free|^auto/", _re.I)
 SKIP_RE = _re.compile(r"tts|image|banana|robotics|transcribe|embed|veo|imagen|aqa|whisper|audio|vision-only|^aihorde/|"
-                      r"^veo|^horde/|customtools", _re.I)
+                      r"^veo|^horde/|customtools|guard|allam|orpheus|compound|playai", _re.I)  # sohbet icin uygun olmayanlar
 AUTO_KEEP = {"auto/best-free", "auto/fast", "auto/best-chat", "auto/best-reasoning", "auto/pro-chat"}
 RANK_FILE = E.get("AR_RANK_FILE") or os.path.join(E.get("AR_DATA", "/data"), "model-rank.json")
 RANK = {"items": [], "updated": 0}

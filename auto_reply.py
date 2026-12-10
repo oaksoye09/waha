@@ -154,8 +154,8 @@ OMNIROUTE_MODELS = [("auto/best-free", 2.2), ("auto/fast", 2.6), ("gemini/gemini
 
 
 def _provider(n):
-    """n=1 ana saglayici (AR_LLM_*), n=2 ikinci saglayici (AR_LLM2_*, istege bagli)."""
-    pre = "AR_LLM_" if n == 1 else "AR_LLM2_"
+    """n=1 ana saglayici (AR_LLM_*), n=2/3 ek saglayicilar (AR_LLM2_*, AR_LLM3_* — or. Cloudflare Workers AI), istege bagli."""
+    pre = "AR_LLM_" if n == 1 else f"AR_LLM{n}_"
     url, key, kf = E.get(pre + "URL"), E.get(pre + "KEY", ""), E.get(pre + "KEY_FILE")
     if not key and kf and os.path.exists(kf):
         key = open(kf, encoding="utf-8").read().strip()
@@ -193,12 +193,12 @@ def is_paid(model):
     normalde ucretli. Groq'un modelleri ucretsiz."""
     if model.startswith("openrouter/"):
         return ":free" not in model
-    if model.startswith("groq/"):
-        return False
+    if model.startswith("groq/") or model.startswith("@cf/"):
+        return False  # Groq and Cloudflare Workers AI models are free (Cloudflare: 10,000 Neurons a day)
     return tier_of(model) == 0
 
 
-SMALL_RE = _re.compile(r"[-/:_]([0-9]|1[0-9])(\.\d+)?b([-:_.]|$)|qwen3\.8-27b", _re.I)  # Turkcesi zayif kucuk modeller (<20B)
+SMALL_RE = _re.compile(r"[-/:_]([0-9]|1[0-9])(\.\d+)?b([-:_.]|$)(?!\d+e\b)|qwen3\.8-27b", _re.I)  # Turkcesi zayif kucuk modeller (<20B; MoE "17b-16e" haric)
 
 
 def _list_models(url, key):
@@ -216,7 +216,7 @@ def rank_models():
     her grupta hizlidan yavasa) RANK_FILE'a yazar. Kotasi dolmus (429) olanlar bu turda alinmaz."""
     from concurrent.futures import ThreadPoolExecutor
     jobs = []
-    for n in (1, 2):
+    for n in (1, 2, 3):
         p = _provider(n)
         if not p:
             continue
@@ -280,7 +280,7 @@ def rank_loop(measure=True):
 def model_chain():
     """Once guclu (ucretli sinif) modeller, sonra ucretsizler; her grupta EN HIZLIDAN EN YAVASA.
     Son siralama (rank_models) varsa ona gore, yoksa olculmus varsayilanlara gore. Kotasi dolan atlanir."""
-    provs = {n: _provider(n) for n in (1, 2)}
+    provs = {n: _provider(n) for n in (1, 2, 3)}
     items = []
     if RANK.get("items") and time.time() - RANK.get("updated", 0) < 24 * 3600:
         for r in RANK["items"]:

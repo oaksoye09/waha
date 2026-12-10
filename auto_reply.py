@@ -867,13 +867,20 @@ def telegram_loop():
 
             def send():
                 async def go():
-                    hist = []
+                    hist, last_in = [], None
                     async for m in client.iter_messages(chat, limit=12):
                         hist.append(("me" if m.out else "them", (m.raw_text or "").strip() or ("[medya]" if m.media else "")))
+                        if last_in is None and not m.out:
+                            last_in = m.id
                     hist.reverse()
+                    if hist and hist[-1][0] == "me":
+                        return False  # meanwhile you or another copy already answered
+                    # Same order as WhatsApp (PC first, then Oracle ...): only one copy answers a message
+                    if not claim(f"tg:{chat}:{last_in}"):
+                        return False
                     await client.send_message(chat, reply_text(hist, tg_name))
-                asyncio.run_coroutine_threadsafe(go(), loop).result(90)
-            chats.incoming(f"tg:{chat}", send, 20)
+                return asyncio.run_coroutine_threadsafe(go(), loop).result(90)
+            chats.incoming(f"tg:{chat}", send, DELAY)
 
         @client.on(events.NewMessage(outgoing=True))
         async def on_out(ev):

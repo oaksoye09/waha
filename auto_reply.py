@@ -143,7 +143,10 @@ BENCHED = {}  # (adres, model) -> bu zamana kadar denenmez (kotasi dolmus)
 SPEED = {}    # (adres, model) -> olculen ortalama cevap suresi (sn); siralama buna gore
 
 # Olculen ilk degerler (2026-12-10 karsilastirmasi); calistikca gercek olcumle guncellenir
-GEMINI_MODELS = [("gemini-3.5-flash-lite", 0.6), ("gemini-flash-lite-latest", 0.7), ("gemini-3.5-flash", 1.7),
+GEMINI_MODELS = [("gemini-4-hydrogen", 4.5), ("gemini-3.8-flash", 6.0), ("gemini-3.6-flash", 12.0),
+                 ("gemini-3.1-pro-preview", 9.0), ("gemini-pro-latest", 10.0), ("gemini-4-carbon", 8.0),
+                 ("gemini-4-neon", 8.0), ("gemini-3.7-flash", 15.0),
+                 ("gemini-3.5-flash-lite", 0.6), ("gemini-flash-lite-latest", 0.7), ("gemini-3.5-flash", 1.7),
                  ("gemini-3.1-flash-lite-preview", 2.9), ("gemini-3.1-flash-lite", 2.9), ("gemini-flash-latest", 5.9),
                  ("gemma-4-26b-a4b-it", 8.0), ("gemini-3-flash-preview", 9.0)]
 OMNIROUTE_MODELS = [("auto/best-free", 2.2), ("auto/fast", 2.6), ("gemini/gemini-3.1-flash-lite", 3.1),
@@ -167,17 +170,116 @@ def _provider(n):
     return url, key, models
 
 
-def model_chain():
-    """Butun ucretsiz modeller, EN HIZLIDAN EN YAVASA (olculen sureye gore). Kotasi dolan atlanir."""
-    items = []
+# ---- Model siralamasi: once guclu (normalde ucretli) modeller, sonra ucretsizler; ikisi de hizlidan yavasa ----
+import re as _re
+PREMIUM_RE = _re.compile(r"(^|[/-])pro([-/]|$)|gemini-4|gemini-3\.[6-9]-flash|omni|ultra|opus|sonnet|claude|gpt-5|"
+                         r"gpt-4|(^|/)o[34](-|$)|grok|kimi|glm-5|deepseek|qwen3\.[5-9]|llama-4|mistral-large", _re.I)
+FREE_HINT_RE = _re.compile(r"lite|gemma|nano|(^|[-/:_])mini|small|tiny|free|^auto/", _re.I)
+SKIP_RE = _re.compile(r"tts|image|banana|robotics|transcribe|embed|veo|imagen|aqa|whisper|audio|vision-only|^aihorde/|"
+                      r"^veo|^horde/|customtools", _re.I)
+AUTO_KEEP = {"auto/best-free", "auto/fast", "auto/best-chat", "auto/best-reasoning", "auto/pro-chat"}
+RANK_FILE = E.get("AR_RANK_FILE") or os.path.join(E.get("AR_DATA", "/data"), "model-rank.json")
+RANK = {"items": [], "updated": 0}
+MAX_SECS = float(E.get("AR_MAX_MODEL_SECS", "40"))  # bundan yavas model siraya alinmaz
+
+
+def tier_of(model):
+    return 0 if (PREMIUM_RE.search(model) and not FREE_HINT_RE.search(model)) else 1
+
+
+def _list_models(url, key):
+    base = url.rsplit("/chat/completions", 1)[0]
+    req = urllib.request.Request(base + "/models", headers={"Authorization": "Bearer " + key})
+    with urllib.request.urlopen(req, timeout=30) as r:
+        ids = [m.get("id", "") for m in json.load(r).get("data", [])]
+    ids = [i.replace("models/", "") for i in ids if i and not SKIP_RE.search(i.replace("models/", ""))]
+    # OmniRoute'un auto/... secenekleri ayni saglayicilara giden takma adlar: sadece birkaci denenir
+    return [i for i in ids if not (i == "auto" or (i.startswith("auto/") and i not in AUTO_KEEP))]
+
+
+def rank_models():
+    """Butun saglayicilardaki modelleri tek kisa soruyla dener; calisanlari (guclu once, sonra ucretsiz;
+    her grupta hizlidan yavasa) RANK_FILE'a yazar. Kotasi dolmus (429) olanlar bu turda alinmaz."""
+    from concurrent.futures import ThreadPoolExecutor
+    jobs = []
     for n in (1, 2):
         p = _provider(n)
+        if not p:
+            continue
+        url, key, models = p
+        try:
+            found = _list_models(url, key)
+        except Exception as e:
+            log(f"model listesi alinamadi: {str(e)[:60]}")
+            found = []
+        for m in dict.fromkeys([m for m, _ in models] + found):
+            jobs.append((n, url, key, m))
+
+    def probe(job):
+        n, url, key, m = job
+        import random
+        a, b = random.randint(100, 999), random.randint(100, 999)  # her seferinde farkli soru: onbellek olcumu bozmasin
+        body = json.dumps({"model": m, "max_tokens": 800, "temperature": 0,
+                           "messages": [{"role": "user", "content": f"Sadece sonucu yaz: {a} + {b} kaç eder?"}]}).encode()
+        req = urllib.request.Request(url, body, {"Content-Type": "application/json", "Authorization": "Bearer " + key})
+        t0 = time.time()
+        try:
+            with urllib.request.urlopen(req, timeout=MAX_SECS) as r:
+                txt = clean_text(json.load(r)["choices"][0]["message"]["content"])
+            secs = time.time() - t0
+            ok = str(a + b) in txt.replace(".", "").replace(",", "").replace(" ", "")
+            return {"p": n, "model": m, "secs": round(secs, 2), "tier": tier_of(m)} if ok else None
+        except Exception:
+            return None
+
+    with ThreadPoolExecutor(8) as ex:
+        res = [r for r in ex.map(probe, jobs) if r]
+    res.sort(key=lambda r: (r["tier"], r["secs"]))
+    if res:
+        RANK.update(items=res, updated=time.time())
+        try:
+            with open(RANK_FILE, "w") as f:
+                json.dump(RANK, f)
+        except OSError:
+            pass
+    log(f"model siralamasi: {len(res)}/{len(jobs)} model calisiyor; ilk 3: "
+        + ", ".join(f"{r['model']}({r['secs']}s)" for r in res[:3]))
+    return res
+
+
+def rank_loop(measure=True):
+    """measure=False: olcum yapma, baska kopyanin yazdigi siralama dosyasini oku (ayni anahtarin hakki bosa gitmesin)."""
+    while True:
+        try:
+            RANK.update(json.load(open(RANK_FILE)))
+        except Exception:
+            pass
+        if measure and time.time() - RANK.get("updated", 0) > 6 * 3600:
+            try:
+                rank_models()
+            except Exception as e:
+                log(f"model siralamasi yapilamadi: {str(e)[:80]}")
+        time.sleep(600)
+
+
+def model_chain():
+    """Once guclu (ucretli sinif) modeller, sonra ucretsizler; her grupta EN HIZLIDAN EN YAVASA.
+    Son siralama (rank_models) varsa ona gore, yoksa olculmus varsayilanlara gore. Kotasi dolan atlanir."""
+    provs = {n: _provider(n) for n in (1, 2)}
+    items = []
+    if RANK.get("items") and time.time() - RANK.get("updated", 0) < 24 * 3600:
+        for r in RANK["items"]:
+            p = provs.get(r["p"])
+            if p:
+                items.append((p[0], p[1], r["model"], r["secs"], r["tier"]))
+    for n, p in provs.items():  # siralamada olmayan varsayilanlar da en sonda yedek olarak kalsin
         if p:
-            url, key, models = p
-            items += [(url, key, m, est) for m, est in models]
+            have = {(it[0], it[2]) for it in items}
+            items += [(p[0], p[1], m, est + 100, tier_of(m)) for m, est in p[2] if (p[0], m) not in have]
     now = time.time()
     live = [it for it in items if BENCHED.get((it[0], it[2]), 0) < now] or items[-1:]
-    return sorted(live, key=lambda it: SPEED.get((it[0], it[2]), it[3]))
+    live.sort(key=lambda it: (it[4], SPEED.get((it[0], it[2]), it[3])))
+    return [it[:4] for it in live]
 
 
 def _note_speed(url, model, secs):
@@ -763,6 +865,7 @@ def main():
         f"yapay zeka {'hazir' if url and key else 'yok, sabit metin'}, bekleme {DELAY} sn)")
     threading.Thread(target=ensure_webhook, daemon=True).start()
     threading.Thread(target=telegram_loop, daemon=True).start()
+    threading.Thread(target=rank_loop, args=(E.get("AR_RANK", "1") == "1",), daemon=True).start()
     ThreadingHTTPServer(("0.0.0.0", PORT), Hook).serve_forever()
 
 

@@ -1043,3 +1043,10 @@ Bu yazıda olup botta henüz bulunmayanlar (yapılınca buradan silinir):
 - RSS kaynak sağlık durumlarının kalıcı kaydı ve otomatik devre dışı bırakma (Bölüm 5). Şu an hatalı kaynak o taramada atlanıyor.
 - Dört platform için tek merkezi veritabanı (Bölüm 13). Şu an mükerrer kontrolü WhatsApp Durum geçmişi ve her botun kendi kaydıyla yapılıyor; koordinasyon Oracle'daki koordinatörle sağlanıyor.
 - Otomatik bileşen güncellemesi ve güncelleme sonrası testler (Bölüm 14). Şu an PC'de günlük Docker/WAHA güncelleme görevi var.
+
+## ÖZEL GÜN KUTLAMALARI (kullanıcı isteği, 10.12.2026)
+Haberlerden ayrı olarak, özel günlerde saat 09:00'dan (Türkiye saati) itibaren o gün **bir kez** kutlama durumu paylaşılır (hangi bot devredeyse o paylaşır; koordinatör aynı kutlamanın ikinci kez paylaşılmasını engeller). Kart yerelde çizilir (yapay zekâ resmi değildir), açıklamada birkaç tam cümlelik kutlama yazısı olur; engel listesindekiler göremez. Haber zamanlayıcılarını etkilemez.
+- Dini günler (Diyanet'in resmi listesine göre; kandil, gecesinin başladığı gün paylaşılır): Regaip, Miraç, Berat, Kadir Gecesi, Mevlid Kandili, Üç Ayların başlangıcı, Ramazan başlangıcı, Ramazan Bayramı 1. gün, Kurban Bayramı 1. gün, Hicri yılbaşı. Tarihler `RELIGIOUS_DAYS` içinde 2028 sonuna kadar var; her yıl Diyanet'in yeni listesinden eklenmeli.
+- Milli bayramlar ve anma günleri: 23 Nisan, 19 Mayıs, 30 Ağustos, 29 Ekim (kutlama); 18 Mart, 15 Temmuz, 10 Kasım (anma diliyle).
+- Özel günler: Yılbaşı, 8 Mart Kadınlar Günü, 14 Mart Tıp Bayramı, 10 Nisan Polis Haftası, 1 Mayıs, Anneler Günü (Mayıs'ın 2. pazarı), Babalar Günü (Haziran'ın 3. pazarı), 14 Haziran Jandarma, 19 Eylül Gaziler Günü, 24 Kasım Öğretmenler Günü.
+- Kapatmak için `SPECIAL_DAYS_ENABLED=false`; saat `SPECIAL_DAY_HOUR` ile değişir.

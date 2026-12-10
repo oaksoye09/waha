@@ -1917,6 +1917,246 @@ def post_story(story: Story, session: str, h: dict[str, str], recipients: list[s
     return False
 
 
+# ---------------------------------------------------------------------------------------------
+# Special-day greetings (user, 2026-12-10): on kandil nights, the first day of the bayrams, the
+# start of Ramazan, national holidays and well-known days (Öğretmenler Günü, Anneler Günü, Polis
+# Haftası ...) post ONE greeting Status from the active bot, from SPECIAL_DAY_HOUR (Turkey time).
+# Religious dates come from Diyanet's official lists (vakithesaplama.diyanet.gov.tr, 2027: icerik=154,
+# 2028: icerik=185); a kandil is listed on the date whose evening the kandil night begins.
+# Extend RELIGIOUS_DAYS each year from the next Diyanet list.
+# ---------------------------------------------------------------------------------------------
+TR_TZ = dt.timezone(dt.timedelta(hours=3))
+SPECIAL_DAY_HOUR = int(os.getenv("SPECIAL_DAY_HOUR", "9"))
+SPECIAL_DAYS_ENABLED = os.getenv("SPECIAL_DAYS_ENABLED", "true").lower() == "true"
+
+RELIGIOUS_DAYS = {
+    "2026-12-10": "regaip",
+    "2027-01-04": "mirac", "2027-01-22": "berat", "2027-02-08": "ramazan", "2027-03-05": "kadir",
+    "2027-03-09": "ramazan_bayrami", "2027-05-16": "kurban_bayrami", "2027-06-06": "hicri_yilbasi",
+    "2027-08-13": "mevlid", "2027-11-29": "uc_aylar", "2027-12-02": "regaip", "2027-12-24": "mirac",
+    "2028-01-11": "berat", "2028-01-28": "ramazan", "2028-02-22": "kadir", "2028-02-26": "ramazan_bayrami",
+    "2028-05-05": "kurban_bayrami", "2028-05-25": "hicri_yilbasi", "2028-08-02": "mevlid",
+    "2028-11-18": "uc_aylar", "2028-11-23": "regaip", "2028-12-13": "mirac", "2028-12-30": "berat",
+}
+FIXED_DAYS = {
+    "01-01": "yilbasi", "03-08": "kadinlar", "03-14": "tip", "03-18": "canakkale", "04-10": "polis",
+    "04-23": "23_nisan", "05-01": "emek", "05-19": "19_mayis", "06-14": "jandarma", "07-15": "15_temmuz",
+    "08-30": "zafer", "09-19": "gaziler", "10-29": "cumhuriyet", "11-10": "10_kasim", "11-24": "ogretmenler",
+}
+# key: (card title, card subtitle, theme, caption). Themes: din / milli / anma / ozel
+SPECIAL_DAY_TEXT = {
+    "regaip": ("Regaip Kandiliniz", "Mübarek Olsun", "din",
+               "Regaip Kandiliniz mübarek olsun. Üç ayların bu ilk kandilinin ülkemize, milletimize ve tüm İslam âlemine "
+               "hayır, huzur ve bereket getirmesini dilerim. Dualarınız kabul olsun."),
+    "mirac": ("Miraç Kandiliniz", "Mübarek Olsun", "din",
+              "Miraç Kandiliniz mübarek olsun. Bu mübarek gecenin gönüllerimize huzur, evlerimize bereket getirmesini dilerim. "
+              "Yapılan dualar kabul olsun."),
+    "berat": ("Berat Kandiliniz", "Mübarek Olsun", "din",
+              "Berat Kandiliniz mübarek olsun. Bu gecenin affa, rahmete ve hayırlara vesile olmasını dilerim. "
+              "Dualarınızda bizleri de unutmayın."),
+    "kadir": ("Kadir Geceniz", "Mübarek Olsun", "din",
+              "Kadir Geceniz mübarek olsun. Bin aydan hayırlı bu gecenin tüm insanlığa huzur ve barış getirmesini dilerim. "
+              "Dualarınız kabul olsun."),
+    "mevlid": ("Mevlid Kandiliniz", "Mübarek Olsun", "din",
+               "Mevlid Kandiliniz mübarek olsun. Peygamber Efendimizin doğum gecesinin ülkemize ve tüm insanlığa hayırlar "
+               "getirmesini dilerim. Dualarınız kabul olsun."),
+    "uc_aylar": ("Üç Aylarınız", "Hayırlı Olsun", "din",
+                 "Üç aylarınız hayırlı olsun. Recep, Şaban ve Ramazan aylarının hepimize sağlık, huzur ve bereket getirmesini "
+                 "dilerim. Allah bu ayları idrak etmeyi nasip etsin."),
+    "ramazan": ("Hayırlı Ramazanlar", "On bir ayın sultanı geldi", "din",
+                "On bir ayın sultanı Ramazan-ı Şerif'e kavuşmanın sevinci içindeyiz. Bu mübarek ayın sağlık, huzur ve "
+                "bereketle geçmesini dilerim. Hayırlı Ramazanlar."),
+    "ramazan_bayrami": ("Ramazan Bayramınız", "Mübarek Olsun", "din",
+                        "Ramazan Bayramınız mübarek olsun. Bayramın sevdiklerinizle birlikte sağlık, mutluluk ve huzur içinde "
+                        "geçmesini dilerim. Nice bayramlara."),
+    "kurban_bayrami": ("Kurban Bayramınız", "Mübarek Olsun", "din",
+                       "Kurban Bayramınız mübarek olsun. Kesilen kurbanların ve edilen duaların kabul olmasını, bayramın "
+                       "sevdiklerinizle huzur içinde geçmesini dilerim. Nice bayramlara."),
+    "hicri_yilbasi": ("Hicri Yılbaşı", "Hayırlı Olsun", "din",
+                      "Hicri yeni yılınız hayırlı olsun. Yeni yılın ülkemize ve tüm İslam âlemine barış, huzur ve bereket "
+                      "getirmesini dilerim."),
+    "yilbasi": ("Mutlu Yıllar", "Yeni yılınız kutlu olsun", "ozel",
+                "Yeni yılınız kutlu olsun. Yeni yılın size ve sevdiklerinize sağlık, mutluluk ve huzur getirmesini dilerim."),
+    "kadinlar": ("8 Mart", "Dünya Kadınlar Günü Kutlu Olsun", "ozel",
+                 "Dünya Kadınlar Günü kutlu olsun. Hayatımıza değer katan tüm annelerimizin, kızlarımızın ve "
+                 "kardeşlerimizin gününü kutlarım."),
+    "tip": ("14 Mart", "Tıp Bayramı Kutlu Olsun", "ozel",
+            "14 Mart Tıp Bayramı kutlu olsun. Sağlığımız için gece gündüz emek veren tüm doktorlarımıza ve sağlık "
+            "çalışanlarımıza teşekkür ederim."),
+    "canakkale": ("18 Mart", "Çanakkale Zaferi ve Şehitleri Anma Günü", "anma",
+                  "18 Mart Çanakkale Zaferi'nin yıl dönümünde başta Gazi Mustafa Kemal Atatürk olmak üzere tüm "
+                  "şehitlerimizi rahmet ve minnetle anıyorum. Ruhları şad olsun."),
+    "polis": ("Polis Haftası", "Kutlu Olsun", "ozel",
+              "Türk Polis Teşkilatımızın kuruluş yıl dönümü ve Polis Haftası kutlu olsun. Huzurumuz ve güvenliğimiz için "
+              "görev yapan tüm polislerimize teşekkür eder, şehitlerimizi rahmetle anarım."),
+    "23_nisan": ("23 Nisan", "Ulusal Egemenlik ve Çocuk Bayramı Kutlu Olsun", "milli",
+                 "23 Nisan Ulusal Egemenlik ve Çocuk Bayramı kutlu olsun. Türkiye Büyük Millet Meclisimizin açılışının "
+                 "yıl dönümünde tüm çocuklarımızın bayramını kutlarım."),
+    "emek": ("1 Mayıs", "Emek ve Dayanışma Günü Kutlu Olsun", "ozel",
+             "1 Mayıs Emek ve Dayanışma Günü kutlu olsun. Alın teriyle çalışan tüm emekçilerimizin gününü kutlarım."),
+    "19_mayis": ("19 Mayıs", "Atatürk'ü Anma, Gençlik ve Spor Bayramı Kutlu Olsun", "milli",
+                 "19 Mayıs Atatürk'ü Anma, Gençlik ve Spor Bayramı kutlu olsun. Milli mücadelemizin başladığı bu günde "
+                 "tüm gençlerimizin bayramını kutlarım."),
+    "jandarma": ("Jandarma Teşkilatı", "Kuruluş Yıl Dönümü Kutlu Olsun", "ozel",
+                 "Jandarma Teşkilatımızın kuruluş yıl dönümü kutlu olsun. Huzurumuz için görev yapan tüm jandarma "
+                 "personelimize teşekkür eder, şehitlerimizi rahmetle anarım."),
+    "15_temmuz": ("15 Temmuz", "Demokrasi ve Milli Birlik Günü", "anma",
+                  "15 Temmuz Demokrasi ve Milli Birlik Günü'nde vatanı için canını veren tüm şehitlerimizi rahmetle, "
+                  "gazilerimizi minnetle anıyorum."),
+    "zafer": ("30 Ağustos", "Zafer Bayramı Kutlu Olsun", "milli",
+              "30 Ağustos Zafer Bayramı kutlu olsun. Başta Gazi Mustafa Kemal Atatürk olmak üzere tüm şehit ve "
+              "gazilerimizi rahmet ve minnetle anıyorum."),
+    "gaziler": ("19 Eylül", "Gaziler Günü Kutlu Olsun", "ozel",
+                "19 Eylül Gaziler Günü kutlu olsun. Vatanımız için mücadele eden tüm gazilerimize minnetle, şehitlerimize "
+                "rahmetle."),
+    "cumhuriyet": ("29 Ekim", "Cumhuriyet Bayramı Kutlu Olsun", "milli",
+                   "29 Ekim Cumhuriyet Bayramı kutlu olsun. Cumhuriyetimizin kurucusu Gazi Mustafa Kemal Atatürk'ü ve tüm "
+                   "kahramanlarımızı saygı ve minnetle anıyorum."),
+    "10_kasim": ("10 Kasım", "Atatürk'ü Saygıyla Anıyoruz", "anma",
+                 "Cumhuriyetimizin kurucusu Gazi Mustafa Kemal Atatürk'ü vefatının yıl dönümünde saygı, rahmet ve "
+                 "minnetle anıyorum."),
+    "ogretmenler": ("24 Kasım", "Öğretmenler Günü Kutlu Olsun", "ozel",
+                    "24 Kasım Öğretmenler Günü kutlu olsun. Emeğini ve sevgisini öğrencilerinden esirgemeyen tüm "
+                    "öğretmenlerimizin gününü kutlarım."),
+    "anneler": ("Anneler Günü", "Kutlu Olsun", "ozel",
+                "Anneler Günü kutlu olsun. Başta annem olmak üzere tüm annelerimizin gününü kutlar, aramızdan ayrılan "
+                "annelerimizi rahmetle anarım."),
+    "babalar": ("Babalar Günü", "Kutlu Olsun", "ozel",
+                "Babalar Günü kutlu olsun. Başta babam olmak üzere tüm babalarımızın gününü kutlar, aramızdan ayrılan "
+                "babalarımızı rahmetle anarım."),
+}
+SPECIAL_DAY_THEMES = {  # top colour, bottom colour, accent
+    "din": ((10, 72, 56), (4, 30, 26), (224, 184, 92)),
+    "milli": ((200, 16, 46), (110, 6, 22), (255, 255, 255)),
+    "anma": ((40, 40, 44), (8, 8, 10), (210, 210, 210)),
+    "ozel": ((48, 46, 120), (18, 16, 54), (255, 205, 120)),
+}
+
+
+def _nth_sunday(year: int, month: int, n: int) -> dt.date:
+    day = dt.date(year, month, 1)
+    day += dt.timedelta(days=(6 - day.weekday()) % 7)
+    return day + dt.timedelta(weeks=n - 1)
+
+
+def special_days_on(day: dt.date) -> list[str]:
+    """Greetings due on a day (Turkey date), religious ones first."""
+    keys = []
+    if day.isoformat() in RELIGIOUS_DAYS:
+        keys.append(RELIGIOUS_DAYS[day.isoformat()])
+    if day.strftime("%m-%d") in FIXED_DAYS:
+        keys.append(FIXED_DAYS[day.strftime("%m-%d")])
+    if day == _nth_sunday(day.year, 5, 2):
+        keys.append("anneler")
+    if day == _nth_sunday(day.year, 6, 3):
+        keys.append("babalar")
+    return keys
+
+
+def make_special_day_card(key: str) -> bytes | None:
+    """Greeting card drawn locally (never AI-generated)."""
+    try:
+        from io import BytesIO
+        from PIL import Image, ImageDraw
+    except ImportError:
+        return None
+    title, subtitle, theme, _ = SPECIAL_DAY_TEXT[key]
+    top, bottom, accent = SPECIAL_DAY_THEMES[theme]
+    width, height, margin = 1080, 1350, 90
+    image = Image.new("RGB", (width, height))
+    draw = ImageDraw.Draw(image)
+    for y in range(height):
+        mix = y / (height - 1)
+        draw.line([(0, y), (width, y)], fill=tuple(int(top[i] + (bottom[i] - top[i]) * mix) for i in range(3)))
+    draw.rectangle([40, 40, width - 40, height - 40], outline=accent, width=4)
+    draw.rectangle([56, 56, width - 56, height - 56], outline=accent, width=1)
+    for size in (110, 96, 84, 72, 64):
+        title_font = _card_font(size)
+        lines = _wrap(draw, title, title_font, width - 2 * margin)
+        if len(lines) <= 3:
+            break
+    sub_font = _card_font(60 if len(subtitle) < 25 else 48)
+    sub_lines = _wrap(draw, subtitle, sub_font, width - 2 * margin)
+    art = 300 if theme == "din" else 60
+    block = art + len(lines) * int(size * 1.2) + 30 + len(sub_lines) * 72
+    y0 = (height - block) // 2
+    if theme == "din":
+        # Crescent and small stars above the text (a mask, so no seam shows on the gradient)
+        mask = Image.new("L", (width, height), 0)
+        mdraw = ImageDraw.Draw(mask)
+        cx, cy, r = width // 2, y0 + 120, 120
+        mdraw.ellipse([cx - r, cy - r, cx + r, cy + r], fill=255)
+        mdraw.ellipse([cx - r + 48, cy - r - 18, cx + r + 48, cy + r - 18], fill=0)
+        image.paste(Image.new("RGB", (width, height), accent), (0, 0), mask)
+        for sx, sy, st in ((cx + 150, cy - 90, 18), (cx - 190, cy - 50, 12), (cx + 200, cy + 80, 10), (cx - 140, cy + 120, 9)):
+            draw.polygon([(sx, sy - st), (sx + st * 0.3, sy - st * 0.3), (sx + st, sy), (sx + st * 0.3, sy + st * 0.3),
+                          (sx, sy + st), (sx - st * 0.3, sy + st * 0.3), (sx - st, sy), (sx - st * 0.3, sy - st * 0.3)], fill=accent)
+    else:
+        draw.line([(width // 2 - 160, y0 + 10), (width // 2 + 160, y0 + 10)], fill=accent, width=5)
+    y = y0 + art + int(size * 0.6)
+    for line in lines:
+        draw.text((width // 2, y), line, font=title_font, fill=(255, 255, 255), anchor="mm")
+        y += int(size * 1.2)
+    y += 30
+    for line in sub_lines:
+        draw.text((width // 2, y), line, font=sub_font, fill=accent, anchor="mm")
+        y += 72
+    output = BytesIO()
+    image.save(output, format="JPEG", quality=92)
+    return output.getvalue()
+
+
+def _special_state_path() -> str:
+    return os.path.join(os.path.dirname(os.getenv("POSTED_URLS_FILE", "/state/posted-urls.json")) or ".", "special-days-posted.json")
+
+
+def post_special_day(session: str, h: dict[str, str], now: dt.datetime | None = None) -> bool:
+    """Post today's greeting once (across all bots: the coordinator claim keeps it to one)."""
+    if not SPECIAL_DAYS_ENABLED:
+        return False
+    now = (now or dt.datetime.now(dt.timezone.utc)).astimezone(TR_TZ)
+    if now.hour < SPECIAL_DAY_HOUR:
+        return False
+    path = _special_state_path()
+    try:
+        with open(path, encoding="utf-8") as file:
+            done = json.load(file)
+    except (OSError, ValueError):
+        done = {}
+    for key in special_days_on(now.date()):
+        mark = f"{now.date().isoformat()}:{key}"
+        if mark in done:
+            continue
+        title, subtitle, _, caption = SPECIAL_DAY_TEXT[key]
+        reply = _coordinator("/bot/claim", {"bot": BOT_ROLE, "url": f"ozel-gun:{mark}", "title": f"ozel gun {mark}"})
+        if reply is not None and reply[0] == 409 and reply[1].get("by") != BOT_ROLE:
+            log(f"special-day greeting {mark} already posted by the {reply[1].get('by')} bot")
+            done[mark] = time.time()
+        else:
+            card = make_special_day_card(key)
+            recipients = excluded_recipients(session, h)
+            if card:
+                body = {"file": {"mimetype": "image/jpeg", "data": base64.b64encode(card).decode("ascii"),
+                                 "filename": "ozel-gun.jpg"}, "caption": caption}
+                endpoint = "image"
+            else:
+                body = {"text": f"{title} {subtitle}\n\n{caption}", "backgroundColor": "#0a4838", "font": 0}
+                endpoint = "text"
+            if recipients is not None:
+                body["contacts"] = recipients
+            result = requests.post(f"{WAHA_URL}/api/{session}/status/{endpoint}", headers=h, json=body, timeout=90)
+            result.raise_for_status()
+            log(f"posted special-day greeting: {mark}")
+            done[mark] = time.time()
+        try:
+            os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+            with open(path, "w", encoding="utf-8") as file:
+                json.dump({k: v for k, v in done.items() if v > time.time() - 40 * 86400}, file)
+        except OSError as exc:
+            log(f"could not save special-day record ({type(exc).__name__})")
+        return True  # at most one greeting per poll
+    return False
+
 def seconds_until_next_poll() -> float:
     """Seconds until the next scan minute (e.g. :00, :15, :30, :45) on the wall clock."""
     now = dt.datetime.now(dt.timezone.utc)
@@ -2025,6 +2265,10 @@ def main_once(args: argparse.Namespace) -> int:
         last_posted = own_last
     if not my_turn(last_posted):
         return 0
+    try:
+        post_special_day(session, h)
+    except Exception as exc:
+        log(f"special-day greeting failed; trying again next poll ({type(exc).__name__}: {exc})")
     if another_bot_just_posted(last_posted):
         return 0
     posted |= load_posted_urls(state_path)

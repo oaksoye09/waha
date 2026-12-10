@@ -1926,7 +1926,7 @@ def post_story(story: Story, session: str, h: dict[str, str], recipients: list[s
 # Extend RELIGIOUS_DAYS each year from the next Diyanet list.
 # ---------------------------------------------------------------------------------------------
 TR_TZ = dt.timezone(dt.timedelta(hours=3))
-SPECIAL_DAY_HOUR = int(os.getenv("SPECIAL_DAY_HOUR", "9"))
+SPECIAL_DAY_HOUR = int(os.getenv("SPECIAL_DAY_HOUR", "0"))  # user 2026-12-10: post at once, no waiting
 SPECIAL_DAYS_ENABLED = os.getenv("SPECIAL_DAYS_ENABLED", "true").lower() == "true"
 
 RELIGIOUS_DAYS = {
@@ -1940,7 +1940,7 @@ RELIGIOUS_DAYS = {
 }
 FIXED_DAYS = {
     "01-01": "yilbasi", "03-08": "kadinlar", "03-14": "tip", "03-18": "canakkale", "04-10": "polis",
-    "04-23": "23_nisan", "05-01": "emek", "05-19": "19_mayis", "06-14": "jandarma", "07-15": "15_temmuz",
+    "04-23": "23_nisan", "05-01": "emek", "05-03": "turkculuk", "05-19": "19_mayis", "06-14": "jandarma", "07-15": "15_temmuz",
     "08-30": "zafer", "09-19": "gaziler", "10-29": "cumhuriyet", "11-10": "10_kasim", "11-24": "ogretmenler",
 }
 # key: (card title, card subtitle, theme, caption). Themes: din / milli / anma / ozel
@@ -1994,6 +1994,9 @@ SPECIAL_DAY_TEXT = {
                  "yıl dönümünde tüm çocuklarımızın bayramını kutlarım."),
     "emek": ("1 Mayıs", "Emek ve Dayanışma Günü Kutlu Olsun", "ozel",
              "1 Mayıs Emek ve Dayanışma Günü kutlu olsun. Alın teriyle çalışan tüm emekçilerimizin gününü kutlarım."),
+    "turkculuk": ("3 Mayıs", "Türkçülük Günü Kutlu Olsun", "milli",
+                  "3 Mayıs Türkçülük Günü kutlu olsun. Milletimizin birliğine ve beraberliğine gönül veren herkesin "
+                  "gününü kutlarım."),
     "19_mayis": ("19 Mayıs", "Atatürk'ü Anma, Gençlik ve Spor Bayramı Kutlu Olsun", "milli",
                  "19 Mayıs Atatürk'ü Anma, Gençlik ve Spor Bayramı kutlu olsun. Milli mücadelemizin başladığı bu günde "
                  "tüm gençlerimizin bayramını kutlarım."),
@@ -2033,10 +2036,83 @@ SPECIAL_DAY_THEMES = {  # top colour, bottom colour, accent
 }
 
 
+SPECIAL_DAY_SHORT = {  # first caption line (user: "altına kandiliniz kutlu olsun yazarsın")
+    "regaip": "Kandiliniz kutlu olsun 🌙", "mirac": "Kandiliniz kutlu olsun 🌙", "berat": "Kandiliniz kutlu olsun 🌙",
+    "mevlid": "Kandiliniz kutlu olsun 🌙", "kadir": "Kadir Geceniz kutlu olsun 🌙", "uc_aylar": "Üç aylarınız hayırlı olsun 🌙",
+    "ramazan": "Hayırlı Ramazanlar 🌙", "ramazan_bayrami": "Bayramınız kutlu olsun 🌙", "kurban_bayrami": "Bayramınız kutlu olsun 🌙",
+    "hicri_yilbasi": "Hicri yeni yılınız kutlu olsun 🌙", "canakkale": "🇹🇷 Rahmetle anıyoruz", "15_temmuz": "🇹🇷 Rahmetle anıyoruz",
+    "10_kasim": "🇹🇷 Saygıyla anıyoruz",
+}
+# Image search words per day (greeting pictures with text on them, as the user asked)
+SPECIAL_DAY_QUERY = {
+    "regaip": "Regaip Kandili resimli mesajlar", "mirac": "Miraç Kandili resimli mesajlar",
+    "berat": "Berat Kandili resimli mesajlar", "mevlid": "Mevlid Kandili resimli mesajlar",
+    "kadir": "Kadir Gecesi resimli mesajlar", "uc_aylar": "Üç aylar resimli mesajlar",
+    "ramazan": "Hoş geldin Ramazan resimli mesajlar", "ramazan_bayrami": "Ramazan Bayramı resimli mesajlar",
+    "kurban_bayrami": "Kurban Bayramı resimli mesajlar", "hicri_yilbasi": "Hicri yılbaşı resimli mesajlar",
+}
+
+
+def special_day_caption(key: str) -> str:
+    title, subtitle, _, caption = SPECIAL_DAY_TEXT[key]
+    return f"{SPECIAL_DAY_SHORT.get(key, title + ' ' + subtitle)}\n\n{caption}"
+
+
+def internet_greeting_image(key: str) -> tuple[bytes, str] | None:
+    """A greeting picture for the day from the web (Bing image search), else None (our own card is used).
+    Only reasonably large JPEG/PNG/WEBP pictures; one of the top few at random."""
+    title, subtitle, _, _ = SPECIAL_DAY_TEXT[key]
+    query = SPECIAL_DAY_QUERY.get(key, f"{title} {subtitle} resimli mesajlar")
+    try:
+        page = requests.get("https://www.bing.com/images/search", params={"q": query, "form": "HDRSC2", "first": 1},
+                            headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131 Safari/537.36",
+                                     "Accept-Language": "tr-TR,tr;q=0.9"}, timeout=25).text
+    except Exception as exc:
+        log(f"greeting image search failed ({type(exc).__name__})")
+        return None
+    urls = []
+    for raw in re.findall(r'murl&quot;:&quot;(.*?)&quot;', page) + re.findall(r'"murl":"(.*?)"', page):
+        url = html.unescape(raw).replace("\\/", "/")
+        if url.startswith("http") and url not in urls and not is_adult(url):
+            urls.append(url)
+    candidates = urls[:12]
+    random.shuffle(candidates)
+    try:
+        from io import BytesIO
+        from PIL import Image
+    except ImportError:
+        return None
+    for url in candidates:
+        try:
+            data, content_type = download_image_bytes(url)
+            with Image.open(BytesIO(data)) as picture:
+                width, height = picture.size
+                kind = (picture.format or "").upper()
+            if kind not in ("JPEG", "PNG", "WEBP") or min(width, height) < 400:
+                continue
+            log(f"greeting picture found on the web: {urlparse(url).netloc}")
+            return data, {"PNG": "image/png", "WEBP": "image/webp"}.get(kind, "image/jpeg")
+        except Exception:
+            continue
+    log("no suitable greeting picture on the web; using our own card")
+    return None
+
+
 def _nth_sunday(year: int, month: int, n: int) -> dt.date:
     day = dt.date(year, month, 1)
     day += dt.timedelta(days=(6 - day.weekday()) % 7)
     return day + dt.timedelta(weeks=n - 1)
+
+
+MARTYR_RE = re.compile(r"\bşehit\s+(oldu|düştü|edildi|verdik)|\bşehid(imiz|lerimiz|i)\b|\bşehit\s+(asker|polis|jandarma|uzman|er|astsubay|subay|bekçi|olan)", re.I)
+MARTYR_SKIP_RE = re.compile(r"yıl\s*dönüm|anma\s+töreni|anıldı|anılıyor|mezar|kabr|vefa|yıllar\s+önce|cenaze", re.I)
+MARTYR_LINE = "🇹🇷 Şehitlerimize Allah'tan rahmet, ailelerine ve milletimize başsağlığı diliyoruz."
+
+
+def is_martyr_news(story: "Story") -> bool:
+    """Fresh news of security forces martyred (user 2026-12-10: post at once, timers off)."""
+    text = unicodedata.normalize("NFC", f"{story.title} {story.summary}")
+    return bool(MARTYR_RE.search(text)) and not MARTYR_SKIP_RE.search(text) and is_turkish(story)
 
 
 def special_days_on(day: dt.date) -> list[str]:
@@ -2133,14 +2209,17 @@ def post_special_day(session: str, h: dict[str, str], now: dt.datetime | None = 
             log(f"special-day greeting {mark} already posted by the {reply[1].get('by')} bot")
             done[mark] = time.time()
         else:
-            card = make_special_day_card(key)
+            caption = special_day_caption(key)
+            found = internet_greeting_image(key) if os.getenv("SPECIAL_DAY_WEB_IMAGES", "true").lower() == "true" else None
+            card = make_special_day_card(key) if not found else None
             recipients = excluded_recipients(session, h)
-            if card:
-                body = {"file": {"mimetype": "image/jpeg", "data": base64.b64encode(card).decode("ascii"),
-                                 "filename": "ozel-gun.jpg"}, "caption": caption}
+            if found or card:
+                data, mime = found or (card, "image/jpeg")
+                body = {"file": {"mimetype": mime, "data": base64.b64encode(data).decode("ascii"),
+                                 "filename": "ozel-gun." + mime.split("/")[1].replace("jpeg", "jpg")}, "caption": caption}
                 endpoint = "image"
             else:
-                body = {"text": f"{title} {subtitle}\n\n{caption}", "backgroundColor": "#0a4838", "font": 0}
+                body = {"text": caption, "backgroundColor": "#0a4838", "font": 0}
                 endpoint = "text"
             if recipients is not None:
                 body["contacts"] = recipients
@@ -2294,6 +2373,31 @@ def main_once(args: argparse.Namespace) -> int:
     if not novel:
         log("all eligible stories match a posted URL or same-news headline; suppressing duplicates")
         return 0
+    # User (2026-12-10): martyr news goes out at once; no timer applies to it
+    martyrs = [story for story in novel if is_martyr_news(story)]
+    if martyrs and os.getenv("MARTYR_IMMEDIATE", "true").lower() == "true":
+        martyrs.sort(key=lambda item: (bool(item.video_url), bool(item.image_url), item.score), reverse=True)
+        try:
+            recipients = excluded_recipients(session, h)
+        except Exception as exc:
+            log(f"could not build the recipient list; skipping martyr news this poll ({type(exc).__name__})")
+            recipients = []
+        if recipients is None or recipients:
+            for chosen in martyrs[:3]:
+                if not (chosen.video_url or chosen.image_url):
+                    chosen.image_url = page_image(chosen.link)
+                if not still_unposted(chosen, session, h) or not claim_story(chosen):
+                    continue
+                original = chosen.title
+                chosen.title = f"{MARTYR_LINE}\n\n{original}"
+                done = post_story(chosen, session, h, recipients, allow_text=True, allow_card=True)
+                chosen.title = original
+                if done:
+                    log(f"posted martyr news at once; source={chosen.source}")
+                    save_posted_url(state_path, chosen.link)
+                    save_story_record(state_path, chosen, True)
+                    return 0
+        novel = [story for story in novel if story not in martyrs]
     # Rule book (GOREV-Haber-Merkezi.md) is the bot's main task:
     # - video stories always first; then breaking RSS, then other RSS
     # - funny/viral/reaction stories and very important breaking news go out at once (score >= INSTANT_MIN_SCORE),

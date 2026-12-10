@@ -154,7 +154,7 @@ OMNIROUTE_MODELS = [("auto/best-free", 2.2), ("auto/fast", 2.6), ("gemini/gemini
 
 
 def _provider(n):
-    """n=1 ana saglayici (AR_LLM_*), n=2/3 ek saglayicilar (AR_LLM2_*, AR_LLM3_* — or. Cloudflare Workers AI), istege bagli."""
+    """n=1 ana saglayici (AR_LLM_*), n=2/3/4 ek saglayicilar (AR_LLM2_*.. AR_LLM4_* — or. Cloudflare Workers AI, NVIDIA), istege bagli."""
     pre = "AR_LLM_" if n == 1 else f"AR_LLM{n}_"
     url, key, kf = E.get(pre + "URL"), E.get(pre + "KEY", ""), E.get(pre + "KEY_FILE")
     if not key and kf and os.path.exists(kf):
@@ -187,10 +187,12 @@ def tier_of(model):
     return 0 if (PREMIUM_RE.search(model) and not FREE_HINT_RE.search(model)) else 1
 
 
-def is_paid(model):
+def is_paid(model, url=""):
     """Kullanici istegi (2026-12-10): ucretliler cikarilsin. OpenRouter'da sadece ':free' modeller ucretsiz
     (digerleri deneme kredisini harcar); Gemini'nin guclu modelleri (Pro, 4, 3.6+ Flash) gunde ~20 hakli ve
     normalde ucretli. Groq'un modelleri ucretsiz."""
+    if "integrate.api.nvidia.com" in url:
+        return False  # NVIDIA build: ucretsiz deneme kredisi, kart yok (2026-12-10)
     if model.startswith("openrouter/"):
         return ":free" not in model
     if model.startswith("groq/") or model.startswith("@cf/"):
@@ -216,18 +218,18 @@ def rank_models():
     her grupta hizlidan yavasa) RANK_FILE'a yazar. Kotasi dolmus (429) olanlar bu turda alinmaz."""
     from concurrent.futures import ThreadPoolExecutor
     jobs = []
-    for n in (1, 2, 3):
+    for n in (1, 2, 3, 4):
         p = _provider(n)
         if not p:
             continue
         url, key, models = p
         try:
-            found = _list_models(url, key)
+            found = [] if E.get(f"AR_LLM{n}_NOLIST") else _list_models(url, key)
         except Exception as e:
             log(f"model listesi alinamadi: {str(e)[:60]}")
             found = []
         for m in dict.fromkeys([m for m, _ in models] + found):
-            if not is_paid(m) and not SMALL_RE.search(m):
+            if not is_paid(m, url) and not SMALL_RE.search(m):
                 jobs.append((n, url, key, m))
 
     def probe(job):
@@ -280,7 +282,7 @@ def rank_loop(measure=True):
 def model_chain():
     """Once guclu (ucretli sinif) modeller, sonra ucretsizler; her grupta EN HIZLIDAN EN YAVASA.
     Son siralama (rank_models) varsa ona gore, yoksa olculmus varsayilanlara gore. Kotasi dolan atlanir."""
-    provs = {n: _provider(n) for n in (1, 2, 3)}
+    provs = {n: _provider(n) for n in (1, 2, 3, 4)}
     items = []
     if RANK.get("items") and time.time() - RANK.get("updated", 0) < 24 * 3600:
         for r in RANK["items"]:
@@ -291,7 +293,7 @@ def model_chain():
         if p:
             have = {(it[0], it[2]) for it in items}
             items += [(p[0], p[1], m, est + 100, tier_of(m)) for m, est in p[2] if (p[0], m) not in have]
-    items = [it for it in items if not is_paid(it[2]) and not SMALL_RE.search(it[2])]
+    items = [it for it in items if not is_paid(it[2], it[0]) and not SMALL_RE.search(it[2])]
     now = time.time()
     live = [it for it in items if BENCHED.get((it[0], it[2]), 0) < now] or items[-1:]
     live.sort(key=lambda it: SPEED.get((it[0], it[2]), it[3]))  # sadece hiz (ucretliler zaten cikarildi)

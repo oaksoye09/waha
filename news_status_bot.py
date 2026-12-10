@@ -1945,6 +1945,9 @@ FIXED_DAYS = {
 }
 # key: (card title, card subtitle, theme, caption). Themes: din / milli / anma / ozel
 SPECIAL_DAY_TEXT = {
+    "cuma": ("Hayırlı", "Cumalar", "din",
+             "Cumamız mübarek olsun. Bu mübarek günün ülkemize, milletimize ve tüm İslam âlemine hayır, huzur ve bereket "
+             "getirmesini dilerim. Dualarınız kabul olsun."),
     "regaip": ("Regaip Kandiliniz", "Mübarek Olsun", "din",
                "Regaip Kandiliniz mübarek olsun. Üç ayların bu ilk kandilinin ülkemize, milletimize ve tüm İslam âlemine "
                "hayır, huzur ve bereket getirmesini dilerim. Dualarınız kabul olsun."),
@@ -2037,7 +2040,7 @@ SPECIAL_DAY_THEMES = {  # top colour, bottom colour, accent
 
 
 SPECIAL_DAY_SHORT = {  # first caption line (user: "altına kandiliniz kutlu olsun yazarsın")
-    "regaip": "Kandiliniz kutlu olsun 🌙", "mirac": "Kandiliniz kutlu olsun 🌙", "berat": "Kandiliniz kutlu olsun 🌙",
+    "cuma": "Hayırlı Cumalar 🕌", "regaip": "Kandiliniz kutlu olsun 🌙", "mirac": "Kandiliniz kutlu olsun 🌙", "berat": "Kandiliniz kutlu olsun 🌙",
     "mevlid": "Kandiliniz kutlu olsun 🌙", "kadir": "Kadir Geceniz kutlu olsun 🌙", "uc_aylar": "Üç aylarınız hayırlı olsun 🌙",
     "ramazan": "Hayırlı Ramazanlar 🌙", "ramazan_bayrami": "Bayramınız kutlu olsun 🌙", "kurban_bayrami": "Bayramınız kutlu olsun 🌙",
     "hicri_yilbasi": "Hicri yeni yılınız kutlu olsun 🌙", "canakkale": "🇹🇷 Rahmetle anıyoruz", "15_temmuz": "🇹🇷 Rahmetle anıyoruz",
@@ -2045,7 +2048,7 @@ SPECIAL_DAY_SHORT = {  # first caption line (user: "altına kandiliniz kutlu ols
 }
 # Image search words per day (greeting pictures with text on them, as the user asked)
 SPECIAL_DAY_QUERY = {
-    "regaip": "Regaip Kandili resimli mesajlar", "mirac": "Miraç Kandili resimli mesajlar",
+    "cuma": "Hayırlı Cumalar resimli mesajlar", "regaip": "Regaip Kandili resimli mesajlar", "mirac": "Miraç Kandili resimli mesajlar",
     "berat": "Berat Kandili resimli mesajlar", "mevlid": "Mevlid Kandili resimli mesajlar",
     "kadir": "Kadir Gecesi resimli mesajlar", "uc_aylar": "Üç aylar resimli mesajlar",
     "ramazan": "Hoş geldin Ramazan resimli mesajlar", "ramazan_bayrami": "Ramazan Bayramı resimli mesajlar",
@@ -2056,6 +2059,19 @@ SPECIAL_DAY_QUERY = {
 def special_day_caption(key: str) -> str:
     title, subtitle, _, caption = SPECIAL_DAY_TEXT[key]
     return f"{SPECIAL_DAY_SHORT.get(key, title + ' ' + subtitle)}\n\n{caption}"
+
+
+SPECIAL_DAY_WORDS = {
+    "cuma": ["cuma"], "regaip": ["regaip", "regaib"], "mirac": ["mirac"], "berat": ["berat"],
+    "mevlid": ["mevlid", "mevlit"], "kadir": ["kadir"], "uc_aylar": ["uc ay", "uc-ay", "ucay"],
+    "ramazan": ["ramazan"], "ramazan_bayrami": ["ramazan", "bayram"], "kurban_bayrami": ["kurban"],
+    "hicri_yilbasi": ["hicri"],
+}
+
+
+def _ascii_fold(text: str) -> str:
+    text = unicodedata.normalize("NFC", text).replace("İ", "i").replace("I", "ı").lower()
+    return text.translate(str.maketrans("çğıöşüâî", "cgiosuai"))
 
 
 def internet_greeting_image(key: str) -> tuple[bytes, str] | None:
@@ -2070,13 +2086,46 @@ def internet_greeting_image(key: str) -> tuple[bytes, str] | None:
     except Exception as exc:
         log(f"greeting image search failed ({type(exc).__name__})")
         return None
+    # Each result carries the picture (murl), its page (purl) and title (t); keep only pictures whose
+    # address, page or title names the day (a brand logo for "cuma" came up on 2026-12-10)
+    words = SPECIAL_DAY_WORDS.get(key) or [_ascii_fold(title.split()[0])]
     urls = []
-    for raw in re.findall(r'murl&quot;:&quot;(.*?)&quot;', page) + re.findall(r'"murl":"(.*?)"', page):
-        url = html.unescape(raw).replace("\\/", "/")
-        if url.startswith("http") and url not in urls and not is_adult(url):
+    for raw in re.findall(r'\bm="(\{.*?\})"', page):
+        try:
+            item = json.loads(html.unescape(raw))
+        except ValueError:
+            continue
+        url = str(item.get("murl") or "")
+        where = _ascii_fold(f"{url} {item.get('purl', '')} {item.get('t', '')}")
+        if url.startswith("http") and url not in urls and not is_adult(where) and any(word in where for word in words):
             urls.append(url)
-    candidates = urls[:12]
-    random.shuffle(candidates)
+    # First choice (user's "internetten ... üzerinde söz yazan görsel"): the share picture of Turkish news
+    # articles listing greeting messages for the day (Bing News RSS); Bing's image search often returns
+    # unrelated pictures from a server, so it only fills in after those
+    article_pictures = []
+    try:
+        feed = requests.get("https://www.bing.com/news/search", params={"q": query.replace("resimli mesajlar", "mesajları resimli"),
+                            "format": "rss", "mkt": "tr-TR", "setlang": "tr"},
+                            headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131 Safari/537.36",
+                                     "Accept-Language": "tr-TR,tr;q=0.9"}, timeout=25).text
+        for item in re.findall(r"<item>(.*?)</item>", feed, re.S)[:10]:
+            item_title = html.unescape((re.search(r"<title>(.*?)</title>", item, re.S) or [None, ""])[1])
+            link = html.unescape((re.search(r"<link>(.*?)</link>", item, re.S) or [None, ""])[1])
+            target = re.search(r"[?&]url=([^&]+)", link)
+            article = requests.utils.unquote(target.group(1)) if target else link
+            if not any(word in _ascii_fold(f"{item_title} {article}") for word in words):
+                continue
+            picture = page_image(article)
+            if picture and picture not in article_pictures:
+                article_pictures.append(picture)
+            if len(article_pictures) >= 5:
+                break
+    except Exception as exc:
+        log(f"greeting article search failed ({type(exc).__name__})")
+    random.shuffle(article_pictures)
+    image_results = urls[:12]
+    random.shuffle(image_results)
+    candidates = article_pictures + image_results
     try:
         from io import BytesIO
         from PIL import Image
@@ -2120,6 +2169,8 @@ def special_days_on(day: dt.date) -> list[str]:
     keys = []
     if day.isoformat() in RELIGIOUS_DAYS:
         keys.append(RELIGIOUS_DAYS[day.isoformat()])
+    if day.weekday() == 4:  # user 2026-12-10: every Friday "Hayırlı Cumalar" with a religious picture
+        keys.append("cuma")
     if day.strftime("%m-%d") in FIXED_DAYS:
         keys.append(FIXED_DAYS[day.strftime("%m-%d")])
     if day == _nth_sunday(day.year, 5, 2):

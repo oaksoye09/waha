@@ -31,7 +31,9 @@ PRIVATE = ("@c.us", "@s.whatsapp.net", "@lid")
 HERMES_HEADER = "☤"  # Hermes'in WhatsApp baglantisi her mesajin basina bunu koyar
 
 CFG = {"enabled": E.get("AR_ENABLED_DEFAULT", "true") == "true", "mode": "ai", "text": DEFAULT_TEXT,
-       "cooldown_hours": 12, "prefix": "🤖 ", "owner": "Olcay", "daily_max_per_chat": 10, "use_names": True, "web_search": True}
+       "cooldown_hours": 12, "prefix": "🤖 ", "owner": "Olcay", "daily_max_per_chat": 10, "use_names": True, "web_search": True,
+       # refresh_config yalniz burada adi gecen ayarlari okur: yeni ayar eklerken buraya da ekle
+       "reply_after_minutes": 120, "skip_if_read": True}
 STATE = {"fetched": 0.0}
 
 

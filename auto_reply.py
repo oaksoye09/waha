@@ -765,6 +765,14 @@ def wa_event(ev):
             chats.owner_wrote("wa:" + key)
         return
     reply_to = p.get("from")
+    if reply_wait() > 300:
+        # Eski surum calisan kopyalar (or. odeme bilgisi yuzunden guncellenemeyen Fly) mesajdan ~1 dk sonra
+        # "otomatik-cevap:<kisi>:<mesaj kodu>" kaydini alip cevap atar. Bu kayit hemen bizde alinir ki eski
+        # kopya 409 alip cevap vermesin; yeni kopyalar bekleme sonunda "v2:" onekli ayri kaydi kullanir.
+        mid = p.get("id")
+        mid = str(mid.get("_serialized") or mid.get("id") if isinstance(mid, dict) else mid or "").split("_")[-1]
+        if mid:
+            threading.Thread(target=claim, args=(f"{key}:{mid}",), daemon=True).start()
 
     def send():
         msgs = chat_messages(reply_to)
@@ -778,7 +786,7 @@ def wa_event(ev):
         newest = max(msgs, key=lambda m: float(m.get("timestamp") or 0), default=None)
         if newest and newest.get("fromMe"):
             return False  # bu arada baska bir kopya cevap vermis
-        if not claim(f"{key}:{last_incoming_id(msgs, p.get('id'))}"):
+        if not claim(f"v2:{key}:{last_incoming_id(msgs, p.get('id'))}"):
             log("bu mesaja baska bir kopya cevap veriyor; gonderilmedi")
             return False
         send_wa(reply_to, reply_text(history_of(msgs) if msgs else [("them", (p.get("body") or "").strip())],
@@ -859,7 +867,7 @@ def poll_once():
         if owner_wrote_recently(msgs) or owner_read(msgs):
             continue
         ck = lid_to_phone(chat) if chat.endswith("@lid") else _user(chat)
-        if not claim(f"{ck or chat}:{last_incoming_id(msgs, lm.get('id'))}"):
+        if not claim(f"v2:{ck or chat}:{last_incoming_id(msgs, lm.get('id'))}"):
             continue
         try:
             send_wa(chat, reply_text(history_of(msgs), contact_name(chat))); sent += 1

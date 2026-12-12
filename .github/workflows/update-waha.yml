@@ -147,8 +147,21 @@ jobs:
           docker build -f Dockerfile.fly --build-arg "WAHA_IMAGE=${IMAGE_REPO}@${{ steps.plan.outputs.base }}" -t "${image}" .
           docker push "${image}"
 
+      # Kullanici 2026-12-12: Fly dondurulsun ama guncel kalsin. Repo degiskeni FLY_FROZEN=true iken yeni
+      # imaj yine derlenip registry'e yuklenir (acilinca hazir), makine guncellenmez ve durdurulur.
+      # Acmak icin: gh variable set FLY_FROZEN --body false -R oaksoye09/waha, sonra bu isi calistir.
+      - name: Keep Fly frozen (image built above, machine stopped)
+        if: vars.FLY_FROZEN == 'true'
+        shell: bash
+        run: |
+          state=$(flyctl machines list -a "${FLY_APP}" --json | jq -r --arg id "${FLY_MACHINE}" '.[] | select(.id == $id) | .state')
+          echo "Fly is frozen; machine ${FLY_MACHINE} is ${state}; ready image: registry.fly.io/${FLY_APP}:${{ steps.plan.outputs.tag }}"
+          if [ "${state}" = "started" ]; then
+            flyctl machine stop "${FLY_MACHINE}" -a "${FLY_APP}" || echo "::warning::Could not stop the Fly machine (Fly may want billing details)"
+          fi
+
       - name: Give the bot its Status blocklist
-        if: steps.plan.outputs.deploy == 'true'
+        if: steps.plan.outputs.deploy == 'true' && vars.FLY_FROZEN != 'true'
         shell: bash
         env:
           BLOCKLIST: ${{ secrets.WAHA_STATUS_BLOCKLIST }},${{ secrets.WAHA_STATUS_BLOCKLIST_EXTRA }}
@@ -165,7 +178,7 @@ jobs:
           echo "Blocklist staged ($(printf '%s' "${list}" | tr -cd ',' | wc -c | awk '{print $1 + 1}') numbers)"
 
       - name: Give the auto-reply its AI key
-        if: steps.plan.outputs.deploy == 'true'
+        if: steps.plan.outputs.deploy == 'true' && vars.FLY_FROZEN != 'true'
         shell: bash
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
@@ -178,7 +191,7 @@ jobs:
           fi
 
       - name: Deploy, rolling back if WAHA does not come up healthy
-        if: steps.plan.outputs.deploy == 'true'
+        if: steps.plan.outputs.deploy == 'true' && vars.FLY_FROZEN != 'true'
         shell: bash
         run: |
           set -euo pipefail

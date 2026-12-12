@@ -22,13 +22,19 @@ SESSION = E.get("WAHA_SESSION", "default")
 CONFIG_URL = E.get("AR_CONFIG_URL", "https://raw.githubusercontent.com/oaksoye09/waha/core/auto-reply.json")
 DEFAULT_TEXT = "Şu an çevrimdışıyım, daha sonra size ulaşacağım."
 # Gelen mesajdan sonra bekleme: once PC cevap verir, digerleri ancak o cevap vermezse
-DELAY = {"pc": 20, "oracle": 45, "hermes": 58, "render": 95, "fly": 120}.get(ROLE, 45)  # Fly en sonda (2026-12-12)
+DELAY = {"pc": 20, "oracle": 45, "hermes": 58, "render": 95, "fly": 120, "claw": 0}.get(ROLE, 45)  # Fly en sonda (2026-12-12)
 # "hermes": cevap Oracle'daki Hermes'in kendi WhatsApp baglantisindan gider (hermes send)
 SENDER = E.get("AR_SENDER", "hermes" if ROLE == "hermes" else "waha")
 PORT = int(E.get("AR_PORT", "8090"))
 DATA = E.get("AR_DATA", "/data")
 PRIVATE = ("@c.us", "@s.whatsapp.net", "@lid")
-HERMES_HEADER = "☤"  # Hermes'in WhatsApp baglantisi her mesajin basina bunu koyar
+HERMES_HEADER = "☤"
+# Claw kopyasi (kullanici 2026-12-13: "Hermes 5 dk, Claw 8 saat"): hic cevap gitmemisse 8 saat sonra en son sira
+CLAW_PREFIX = "🦞 "
+
+
+def bot_prefix():
+    return E.get("AR_PREFIX") or (CFG.get("prefix") or "")  # Hermes'in WhatsApp baglantisi her mesajin basina bunu koyar
 
 CFG = {"enabled": E.get("AR_ENABLED_DEFAULT", "true") == "true", "mode": "ai", "text": DEFAULT_TEXT,
        "cooldown_hours": 12, "prefix": "🤖 ", "owner": "Olcay", "daily_max_per_chat": 10, "use_names": True, "web_search": True,
@@ -79,7 +85,7 @@ def is_bot_text(text):
     """Bu programin (herhangi bir kopyasinin) gonderdigi mesaj mi, yoksa senin yazdigin mi?"""
     t = (text or "").strip()
     prefix = (CFG.get("prefix") or "").strip()
-    return bool(t) and ((prefix and t.startswith(prefix)) or t.startswith(HERMES_HEADER)
+    return bool(t) and ((prefix and t.startswith(prefix)) or t.startswith(HERMES_HEADER) or t.startswith(CLAW_PREFIX.strip())
                         or t == (CFG.get("text") or DEFAULT_TEXT).strip())
 
 
@@ -485,7 +491,7 @@ def reply_text(history, name=None):
     if ai_mode():
         t = ai_reply(history, name)
         if t:
-            return (CFG.get("prefix") or "") + t
+            return bot_prefix() + t
     return CFG.get("text") or DEFAULT_TEXT
 
 
@@ -513,7 +519,7 @@ def history_of(msgs):
     for m in sorted(msgs, key=lambda m: float(m.get("timestamp") or 0)):
         text = (m.get("body") or "").strip() or ("[medya veya sesli mesaj]" if m.get("hasMedia") else "")
         if m.get("fromMe"):
-            for p in ((CFG.get("prefix") or "").strip(), ):
+            for p in ((CFG.get("prefix") or "").strip(), CLAW_PREFIX.strip()):
                 if p and text.startswith(p):
                     text = text[len(p):].strip()
         out.append(("me" if m.get("fromMe") else "them", text))
@@ -554,6 +560,8 @@ def last_incoming_id(msgs, fallback=""):
 def reply_wait():
     """Gelen mesajdan sonra ne kadar beklenir: auto-reply.json reply_after_minutes (kullanici 2026-12-12:
     "2 saat bakmazsam cevap gitsin") + kopyanin sira payi (PC once, sonra Oracle ...)."""
+    if E.get("AR_WAIT_MINUTES"):  # kopyaya ozel bekleme (Claw: 8 saat, kullanici 2026-12-13)
+        return float(E["AR_WAIT_MINUTES"]) * 60 + DELAY
     return float(CFG.get("reply_after_minutes") or 0) * 60 + DELAY
 
 

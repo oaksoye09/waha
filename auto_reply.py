@@ -549,6 +549,27 @@ def last_incoming_id(msgs, fallback=""):
     return mid.split("_")[-1]
 
 
+def reply_wait():
+    """Gelen mesajdan sonra ne kadar beklenir: auto-reply.json reply_after_minutes (kullanici 2026-12-12:
+    "2 saat bakmazsam cevap gitsin") + kopyanin sira payi (PC once, sonra Oracle ...)."""
+    return float(CFG.get("reply_after_minutes") or 0) * 60 + DELAY
+
+
+def owner_read(msgs):
+    """Gelen son mesaji sen okudun mu (WhatsApp okundu bilgisi: ack 3 = READ, 4 = PLAYED).
+    auto-reply.json skip_if_read false ise hic bakilmaz."""
+    if CFG.get("skip_if_read") is False:
+        return False
+    incoming = [m for m in msgs if not m.get("fromMe")]
+    if not incoming:
+        return False
+    last = max(incoming, key=lambda m: float(m.get("timestamp") or 0))
+    try:
+        return int(last.get("ack") or 0) >= 3
+    except (TypeError, ValueError):
+        return False
+
+
 def owner_wrote_recently(msgs):
     """Son 12 saatte senin yazdigin mesaj var mi (sabit metin modunda bizim cevap da sayilir)."""
     now = time.time()
@@ -747,7 +768,10 @@ def wa_event(ev):
         msgs = chat_messages(reply_to)
         # Program yeniden baslamis olsa bile: son 12 saatte bu sohbete sen yazdiysan cevap gitmez
         if owner_wrote_recently(msgs):
-            log("sohbete son 12 saatte sen yazmissin; cevap gonderilmedi")
+            log("sohbete yakin zamanda sen yazmissin; cevap gonderilmedi")
+            return False
+        if owner_read(msgs):
+            log("mesaji sen okumussun; cevap gonderilmedi")
             return False
         newest = max(msgs, key=lambda m: float(m.get("timestamp") or 0), default=None)
         if newest and newest.get("fromMe"):
@@ -757,7 +781,7 @@ def wa_event(ev):
             return False
         send_wa(reply_to, reply_text(history_of(msgs) if msgs else [("them", (p.get("body") or "").strip())],
                                      contact_name(reply_to)))
-    chats.incoming("wa:" + key, send, DELAY)
+    chats.incoming("wa:" + key, send, reply_wait())
 
 
 class Hook(BaseHTTPRequestHandler):
@@ -826,10 +850,11 @@ def poll_once():
         chat, lm = c.get("id", ""), c.get("lastMessage") or {}
         if not is_private(chat) or _user(chat) == me_id or lm.get("fromMe"):
             continue
-        if not (DELAY <= now - float(lm.get("timestamp") or 0) <= 20 * 60):
+        # Render her ~15 dakikada bir bakar: bekleme suresi dolmus ama 20 dakikadan eski olmayan mesajlar
+        if not (reply_wait() <= now - float(lm.get("timestamp") or 0) <= reply_wait() + 20 * 60):
             continue
         msgs = chat_messages(chat)
-        if owner_wrote_recently(msgs):
+        if owner_wrote_recently(msgs) or owner_read(msgs):
             continue
         ck = lid_to_phone(chat) if chat.endswith("@lid") else _user(chat)
         if not claim(f"{ck or chat}:{last_incoming_id(msgs, lm.get('id'))}"):
@@ -877,12 +902,22 @@ def telegram_loop():
                     hist.reverse()
                     if hist and hist[-1][0] == "me":
                         return False  # meanwhile you or another copy already answered
+                    # Sen mesaji okuduysan (Telegram: okunan son gelen mesaj kimligi) cevap gitmez
+                    if CFG.get("skip_if_read") is not False and last_in:
+                        try:
+                            from telethon import functions
+                            pd = await client(functions.messages.GetPeerDialogsRequest(peers=[chat]))
+                            if pd.dialogs and pd.dialogs[0].read_inbox_max_id >= last_in:
+                                log("Telegram mesajini sen okumussun; cevap gonderilmedi")
+                                return False
+                        except Exception as e:
+                            log(f"Telegram okundu bilgisi alinamadi: {str(e)[:80]}")
                     # Same order as WhatsApp (PC first, then Oracle ...): only one copy answers a message
                     if not claim(f"tg:{chat}:{last_in}"):
                         return False
                     await client.send_message(chat, reply_text(hist, tg_name))
                 return asyncio.run_coroutine_threadsafe(go(), loop).result(90)
-            chats.incoming(f"tg:{chat}", send, DELAY)
+            chats.incoming(f"tg:{chat}", send, reply_wait())
 
         @client.on(events.NewMessage(outgoing=True))
         async def on_out(ev):
@@ -914,7 +949,7 @@ def main():
     refresh_config(force=True)
     url, key, _ = llm_settings()
     log(f"calisiyor ({'acik' if CFG['enabled'] else 'kapali'}, mod {CFG.get('mode')}, "
-        f"yapay zeka {'hazir' if url and key else 'yok, sabit metin'}, bekleme {DELAY} sn)")
+        f"yapay zeka {'hazir' if url and key else 'yok, sabit metin'}, cevap {reply_wait() / 60:.0f} dk sonra, okunduysa {'gitmez' if CFG.get('skip_if_read') is not False else 'yine gider'})")
     threading.Thread(target=ensure_webhook, daemon=True).start()
     threading.Thread(target=telegram_loop, daemon=True).start()
     threading.Thread(target=rank_loop, args=(E.get("AR_RANK", "1") == "1",), daemon=True).start()

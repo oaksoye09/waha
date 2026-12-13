@@ -1065,3 +1065,7 @@ Haberlerden ayrı olarak, özel günlerde gün başlar başlamaz (zamanlayıcı 
 
 ## SALDIRI HABERLERİ (kullanıcı isteği, 13.12.2026)
 Taze saldırı haberleri (silahlı, bıçaklı, pompalı tüfekli saldırı, terör saldırısı, rehine olayı, linç, darp) **hiçbir zamanlayıcıya bakılmadan anında** paylaşılır, bekleme listesine girmez. **Okullardaki saldırılar** (okul, lise, ortaokul, üniversite, öğrenci, öğretmen) en öne alınır; sıralama: şehit haberi > okul saldırısı > diğer saldırı ve patlama haberleri. Siber saldırı, sözlü saldırı, spor (hücum, atak), dava, karar, anma ve yıl dönümü haberleri sayılmaz. Saldırı haberleri 2 saate kadar taze sayılır. Kapatmak için `ATTACK_IMMEDIATE=false`.
+
+
+## ANINDA PAYLAŞIM (kullanıcı isteği, 14.12.2026)
+Şehit, patlama, saldırı ve çok önemli son dakika haberleri artık anında paylaşılmaz; hepsi normal zamanlayıcılarla sırasını bekler. Yalnızca **özel gün kutlamaları** (bayram, kandil, milli günler) anında paylaşılır. Açmak için `MARTYR_IMMEDIATE` / `EXPLOSION_IMMEDIATE` / `ATTACK_IMMEDIATE` / `EMERGENCY_IMMEDIATE` = `true`.

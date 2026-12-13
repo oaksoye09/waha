@@ -208,7 +208,7 @@ def story_priority(story: Story) -> int:
 # User's rule (2026-12-08, night): other RSS every 6h15m wherever the bot runs
 os.environ.setdefault("MIN_POST_INTERVAL_MINUTES", "375")
 # Breaking news no longer skips the interval; set to "true" to post verified emergencies at once again
-EMERGENCY_IMMEDIATE = os.getenv("EMERGENCY_IMMEDIATE", "true").lower() == "true"
+EMERGENCY_IMMEDIATE = os.getenv("EMERGENCY_IMMEDIATE", "false").lower() == "true"  # user 2026-12-14: only special days go out at once
 # User's rule (2026-12-08, night): each kind of story has its own timer, counted from this
 # bot's last post of the same kind:
 #   X page stories with a video ("important"): every 4h15m
@@ -2482,7 +2482,7 @@ def main_once(args: argparse.Namespace) -> int:
     martyrs = [story for story in novel if is_martyr_news(story)] if os.getenv("MARTYR_IMMEDIATE", "false").lower() == "true" else []
     if os.getenv("EXPLOSION_IMMEDIATE", "false").lower() == "true":
         martyrs += [story for story in novel if story not in martyrs and is_explosion_news(story)]
-    if os.getenv("ATTACK_IMMEDIATE", "true").lower() == "true":  # user 2026-12-13: attacks, school attacks first
+    if os.getenv("ATTACK_IMMEDIATE", "false").lower() == "true":  # user 2026-12-13: attacks, school attacks first
         martyrs += [story for story in novel if story not in martyrs and is_attack_news(story)]
     if martyrs:
         martyrs.sort(key=lambda item: (is_martyr_news(item), is_school_attack(item), bool(item.video_url),

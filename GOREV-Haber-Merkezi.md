@@ -1044,11 +1044,12 @@ Bu yazıda olup botta henüz bulunmayanlar (yapılınca buradan silinir):
 - Dört platform için tek merkezi veritabanı (Bölüm 13). Şu an mükerrer kontrolü WhatsApp Durum geçmişi ve her botun kendi kaydıyla yapılıyor; koordinasyon Oracle'daki koordinatörle sağlanıyor.
 - Otomatik bileşen güncellemesi ve güncelleme sonrası testler (Bölüm 14). Şu an PC'de günlük Docker/WAHA güncelleme görevi var.
 
-## ÖZEL GÜN KUTLAMALARI (kullanıcı isteği, 10.12.2026)
+## ÖZEL GÜN KUTLAMALARI (kullanıcı isteği, 10.12.2026; güncelleme 13.12.2026)
+**Beklemeden paylaşılır (13.12.2026):** Bayram, kandil, cuma ve diğer dini günler ile Öğretmenler Günü, Anneler Günü, 10 Kasım Atatürk'ü Anma, Türkçülük Günü, Polis Haftası gibi günlerin mesajları hiçbir haber zamanlayıcısına bakılmadan gün başlar başlamaz paylaşılır; aynı güne denk gelen birden fazla mesaj (ör. cuma + kandil) aynı anda paylaşılır, sıra beklemez. Bayramlarda **yalnızca bayramın ilk günü** paylaşılır.
 Haberlerden ayrı olarak, özel günlerde gün başlar başlamaz (zamanlayıcı yok; kullanıcı 10.12.2026) o gün **bir kez** kutlama durumu paylaşılır (hangi bot devredeyse o paylaşır; koordinatör aynı kutlamanın ikinci kez paylaşılmasını engeller). Önce internetten o güne ait, üzerinde söz yazan bir görsel aranır (Türk haber sitelerinin o günün resimli mesaj yazılarının görselleri, Bing Haber RSS üzerinden; sonra Bing görsel arama; görselin adresinde, sayfasında ya da başlığında o günün adı geçmelidir); bulunamazsa kart yerelde çizilir (yapay zekâ resmi değildir). Açıklamanın ilk satırı kısa kutlamadır (kandilde "Kandiliniz kutlu olsun 🌙", bayramda "Bayramınız kutlu olsun"), altında birkaç tam cümle olur; engel listesindekiler göremez. Haber zamanlayıcılarını etkilemez.
 - Dini günler (Diyanet'in resmi listesine göre; kandil, gecesinin başladığı gün paylaşılır): Regaip, Miraç, Berat, Kadir Gecesi, Mevlid Kandili, Üç Ayların başlangıcı, Ramazan başlangıcı, Ramazan Bayramı 1. gün, Kurban Bayramı 1. gün, Hicri yılbaşı. Tarihler `RELIGIOUS_DAYS` içinde 2028 sonuna kadar var; her yıl Diyanet'in yeni listesinden eklenmeli.
 - Her cuma: "Hayırlı Cumalar 🕌" (internetten dini bir cuma görseli; kullanıcı 10.12.2026).
-- Milli bayramlar ve anma günleri: 23 Nisan, 3 Mayıs Türkçülük Günü, 19 Mayıs, 30 Ağustos, 29 Ekim (kutlama); 18 Mart, 15 Temmuz, 10 Kasım (anma diliyle).
+- Milli bayramlar ve anma günleri: 12 Mart İstiklal Marşı'nın Kabulü ve Mehmet Akif Ersoy'u Anma (anma diliyle), 23 Nisan, 3 Mayıs Türkçülük Günü, 19 Mayıs, 30 Ağustos, 29 Ekim (kutlama); 18 Mart, 15 Temmuz, 10 Kasım (anma diliyle).
 - Özel günler: Yılbaşı, 8 Mart Kadınlar Günü, 14 Mart Tıp Bayramı, 10 Nisan Polis Haftası, 1 Mayıs, Anneler Günü (Mayıs'ın 2. pazarı), Babalar Günü (Haziran'ın 3. pazarı), 14 Haziran Jandarma, 19 Eylül Gaziler Günü, 24 Kasım Öğretmenler Günü.
 - Kapatmak için `SPECIAL_DAYS_ENABLED=false`; saat `SPECIAL_DAY_HOUR` ile değişir.
 

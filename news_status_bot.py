@@ -1939,7 +1939,7 @@ RELIGIOUS_DAYS = {
     "2028-11-18": "uc_aylar", "2028-11-23": "regaip", "2028-12-13": "mirac", "2028-12-30": "berat",
 }
 FIXED_DAYS = {
-    "01-01": "yilbasi", "03-08": "kadinlar", "03-14": "tip", "03-18": "canakkale", "04-10": "polis",
+    "01-01": "yilbasi", "03-08": "kadinlar", "03-12": "istiklal_marsi", "03-14": "tip", "03-18": "canakkale", "04-10": "polis",
     "04-23": "23_nisan", "05-01": "emek", "05-03": "turkculuk", "05-19": "19_mayis", "06-14": "jandarma", "07-15": "15_temmuz",
     "08-30": "zafer", "09-19": "gaziler", "10-29": "cumhuriyet", "11-10": "10_kasim", "11-24": "ogretmenler",
 }
@@ -1983,6 +1983,9 @@ SPECIAL_DAY_TEXT = {
     "kadinlar": ("8 Mart", "Dünya Kadınlar Günü Kutlu Olsun", "ozel",
                  "Dünya Kadınlar Günü kutlu olsun. Hayatımıza değer katan tüm annelerimizin, kızlarımızın ve "
                  "kardeşlerimizin gününü kutlarım."),
+    "istiklal_marsi": ("12 Mart", "İstiklal Marşı'nın Kabulü ve Mehmet Akif Ersoy'u Anma Günü", "milli",
+                       "12 Mart İstiklal Marşı'nın Kabulü ve Mehmet Akif Ersoy'u Anma Günü'nde milli şairimiz Mehmet Akif "
+                       "Ersoy'u rahmet ve minnetle anıyorum."),
     "tip": ("14 Mart", "Tıp Bayramı Kutlu Olsun", "ozel",
             "14 Mart Tıp Bayramı kutlu olsun. Sağlığımız için gece gündüz emek veren tüm doktorlarımıza ve sağlık "
             "çalışanlarımıza teşekkür ederim."),
@@ -2044,7 +2047,7 @@ SPECIAL_DAY_SHORT = {  # first caption line (user: "altına kandiliniz kutlu ols
     "mevlid": "Kandiliniz kutlu olsun 🌙", "kadir": "Kadir Geceniz kutlu olsun 🌙", "uc_aylar": "Üç aylarınız hayırlı olsun 🌙",
     "ramazan": "Hayırlı Ramazanlar 🌙", "ramazan_bayrami": "Bayramınız kutlu olsun 🌙", "kurban_bayrami": "Bayramınız kutlu olsun 🌙",
     "hicri_yilbasi": "Hicri yeni yılınız kutlu olsun 🌙", "canakkale": "🇹🇷 Rahmetle anıyoruz", "15_temmuz": "🇹🇷 Rahmetle anıyoruz",
-    "10_kasim": "🇹🇷 Saygıyla anıyoruz",
+    "10_kasim": "🇹🇷 Saygıyla anıyoruz", "istiklal_marsi": "🇹🇷 Rahmetle anıyoruz",
 }
 # Image search words per day (greeting pictures with text on them, as the user asked)
 SPECIAL_DAY_QUERY = {
@@ -2276,6 +2279,7 @@ def post_special_day(session: str, h: dict[str, str], now: dt.datetime | None = 
             done = json.load(file)
     except (OSError, ValueError):
         done = {}
+    posted_any = False
     for key in special_days_on(now.date()):
         mark = f"{now.date().isoformat()}:{key}"
         if mark in done:
@@ -2310,8 +2314,8 @@ def post_special_day(session: str, h: dict[str, str], now: dt.datetime | None = 
                 json.dump({k: v for k, v in done.items() if v > time.time() - 40 * 86400}, file)
         except OSError as exc:
             log(f"could not save special-day record ({type(exc).__name__})")
-        return True  # at most one greeting per poll
-    return False
+        posted_any = True  # user 2026-12-13: every greeting due today goes out now, none waits for the next poll
+    return posted_any
 
 def seconds_until_next_poll() -> float:
     """Seconds until the next scan minute (e.g. :00, :15, :30, :45) on the wall clock."""

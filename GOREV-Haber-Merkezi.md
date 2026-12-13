@@ -1052,5 +1052,8 @@ Haberlerden ayrı olarak, özel günlerde gün başlar başlamaz (zamanlayıcı 
 - Özel günler: Yılbaşı, 8 Mart Kadınlar Günü, 14 Mart Tıp Bayramı, 10 Nisan Polis Haftası, 1 Mayıs, Anneler Günü (Mayıs'ın 2. pazarı), Babalar Günü (Haziran'ın 3. pazarı), 14 Haziran Jandarma, 19 Eylül Gaziler Günü, 24 Kasım Öğretmenler Günü.
 - Kapatmak için `SPECIAL_DAYS_ENABLED=false`; saat `SPECIAL_DAY_HOUR` ile değişir.
 
-## ŞEHİT HABERLERİ (kullanıcı isteği, 10.12.2026)
-Askerimizin, polisimizin, jandarmamızın şehit olduğu taze haberler **hiçbir zamanlayıcıya bakılmadan anında** paylaşılır. Açıklamanın başına "🇹🇷 Şehitlerimize Allah'tan rahmet, ailelerine ve milletimize başsağlığı diliyoruz." yazılır. Yıl dönümü, anma töreni, mezar ziyareti gibi eski olay haberleri bu kurala girmez. Kapatmak için `MARTYR_IMMEDIATE=false`.
+## ŞEHİT HABERLERİ (kullanıcı isteği, 10.12.2026; güncelleme 13.12.2026)
+Askerimizin, polisimizin, jandarmamızın şehit olduğu taze haberler **hiçbir zamanlayıcıya bakılmadan anında** paylaşılır, bekleme listesine girmez. Yalnızca **Türk askeri ve polisi** (TSK, Mehmetçik, jandarma, emniyet, bekçi, korucu) sayılır; Gazze, Filistin, Lübnan gibi yabancı ülkelerdeki "şehit" haberleri bu kurala girmez. Açıklamanın başına "🇹🇷 Şehitlerimize Allah'tan rahmet, ailelerine ve milletimize başsağlığı diliyoruz." yazılır. Yıl dönümü, anma töreni, mezar ziyareti gibi eski olay haberleri bu kurala girmez. Kapatmak için `MARTYR_IMMEDIATE=false`.
+
+## PATLAMA HABERLERİ (kullanıcı isteği, 13.12.2026)
+Taze patlama haberleri (patlama, bombalı saldırı, doğalgaz/tüp patlaması, infilak) **hiçbir zamanlayıcıya bakılmadan anında** paylaşılır, bekleme listesine girmez. Türkçe kaynaklardaki her gerçek patlama haberi sayılır. "Fiyatlarda patlama", "satış patlaması" gibi mecaz kullanımlar ile dava, anma, yıl dönümü haberleri sayılmaz. Şehit ve patlama haberleri 2 saate kadar taze sayılır. Kapatmak için `EXPLOSION_IMMEDIATE=false`.

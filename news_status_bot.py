@@ -486,7 +486,7 @@ def normal_story_too_young(story: Story) -> bool:
 def story_age_limit_minutes(story: Story) -> int:
     if story.source.startswith("x.com/"):
         return MAX_X_AGE_HOURS * 60
-    if is_immediate_story(story):
+    if is_immediate_story(story) or is_martyr_news(story) or is_explosion_news(story):
         return MAX_RSS_BREAKING_AGE_MINUTES
     return MAX_RSS_NORMAL_AGE_MINUTES
 
@@ -2158,10 +2158,36 @@ MARTYR_SKIP_RE = re.compile(r"yıl\s*dönüm|anma\s+töreni|anıldı|anılıyor|
 MARTYR_LINE = "🇹🇷 Şehitlerimize Allah'tan rahmet, ailelerine ve milletimize başsağlığı diliyoruz."
 
 
+# User 2026-12-13: martyrs must be Turkish soldiers or police only
+MARTYR_FORCE_RE = re.compile(r"\b(asker|askerimiz|askerlerimiz|mehmetçik|tsk|jandarma|polis|polisimiz|polislerimiz|emniyet|"
+                             r"komando|uzman\s+çavuş|astsubay|subay|teğmen|yüzbaşı|binbaşı|piyade|er\b|bekçi|güvenlik\s+korucusu)", re.I)
+MARTYR_FOREIGN_RE = re.compile(r"\b(gazze|filistin|batı\s+şeria|lübnan|israil|iran|suriyeli|azerbaycan|keşmir|pakistan|afganistan|ukrayna|rusya)", re.I)
+MARTYR_TURK_RE = re.compile(r"mehmetçik|tsk|türk\s+(asker|polis)|askerimiz|polisimiz|kahraman|msb|milli\s+savunma|emniyet\s+genel", re.I)
+
+
 def is_martyr_news(story: "Story") -> bool:
-    """Fresh news of security forces martyred (user 2026-12-10: post at once, timers off)."""
+    """Fresh news of Turkish soldiers/police martyred (user 2026-12-10/13: post at once, timers off)."""
     text = unicodedata.normalize("NFC", f"{story.title} {story.summary}")
-    return bool(MARTYR_RE.search(text)) and not MARTYR_SKIP_RE.search(text) and is_turkish(story)
+    if not (MARTYR_RE.search(text) and is_turkish(story)) or MARTYR_SKIP_RE.search(text):
+        return False
+    if not MARTYR_FORCE_RE.search(text):
+        return False
+    if MARTYR_FOREIGN_RE.search(text) and not MARTYR_TURK_RE.search(text):
+        return False
+    return bool(MARTYR_TURK_RE.search(text)) or is_turkey_related(text.lower())
+
+
+# User 2026-12-13: explosion news goes out at once too (no waiting list)
+EXPLOSION_RE = re.compile(r"\b(patlama|patlamada|patlamanın|patladı|patlayıcı|infilak|bomba(lı)?\s+(saldırı|yüklü|imha|patla)|"
+                          r"bombalı|canlı\s+bomba|tüp\s+patla|doğalgaz\s+patla|maden\s+ocağında\s+patla)", re.I)
+EXPLOSION_SKIP_RE = re.compile(r"\b(fiyat|satış|talep|nüfus|kahkaha|gol\b|kredi|enflasyon|piyasa|borsa|yıl\s*dönüm|anma\b|anma\s+tören|dava\b|"
+                               r"duruşma|mahkeme|iddianame|yıllar\s+önce|yeniden\s+gündem|film|dizi\b|oyun\b)", re.I)
+
+
+def is_explosion_news(story: "Story") -> bool:
+    """A fresh real explosion reported in Turkish (figurative "fiyatlarda patlama" and old/court stories excluded)."""
+    text = unicodedata.normalize("NFC", f"{story.title} {story.summary}")
+    return bool(EXPLOSION_RE.search(text)) and not EXPLOSION_SKIP_RE.search(text) and is_turkish(story)
 
 
 def special_days_on(day: dt.date) -> list[str]:
@@ -2425,8 +2451,11 @@ def main_once(args: argparse.Namespace) -> int:
         log("all eligible stories match a posted URL or same-news headline; suppressing duplicates")
         return 0
     # User (2026-12-10): martyr news goes out at once; no timer applies to it
-    martyrs = [story for story in novel if is_martyr_news(story)]
-    if martyrs and os.getenv("MARTYR_IMMEDIATE", "true").lower() == "true":
+    # User (2026-12-13): explosion news too
+    martyrs = [story for story in novel if is_martyr_news(story)] if os.getenv("MARTYR_IMMEDIATE", "true").lower() == "true" else []
+    if os.getenv("EXPLOSION_IMMEDIATE", "true").lower() == "true":
+        martyrs += [story for story in novel if story not in martyrs and is_explosion_news(story)]
+    if martyrs:
         martyrs.sort(key=lambda item: (bool(item.video_url), bool(item.image_url), item.score), reverse=True)
         try:
             recipients = excluded_recipients(session, h)
@@ -2440,11 +2469,13 @@ def main_once(args: argparse.Namespace) -> int:
                 if not still_unposted(chosen, session, h) or not claim_story(chosen):
                     continue
                 original = chosen.title
-                chosen.title = f"{MARTYR_LINE}\n\n{original}"
+                martyr = is_martyr_news(chosen)
+                if martyr:
+                    chosen.title = f"{MARTYR_LINE}\n\n{original}"
                 done = post_story(chosen, session, h, recipients, allow_text=True, allow_card=True)
                 chosen.title = original
                 if done:
-                    log(f"posted martyr news at once; source={chosen.source}")
+                    log(f"posted {'martyr' if martyr else 'explosion'} news at once; source={chosen.source}")
                     save_posted_url(state_path, chosen.link)
                     save_story_record(state_path, chosen, True)
                     return 0

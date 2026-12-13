@@ -1058,3 +1058,6 @@ Askerimizin, polisimizin, jandarmamızın şehit olduğu taze haberler **hiçbir
 
 ## PATLAMA HABERLERİ (kullanıcı isteği, 13.12.2026)
 Taze patlama haberleri (patlama, bombalı saldırı, doğalgaz/tüp patlaması, infilak) **hiçbir zamanlayıcıya bakılmadan anında** paylaşılır, bekleme listesine girmez. Türkçe kaynaklardaki her gerçek patlama haberi sayılır. "Fiyatlarda patlama", "satış patlaması" gibi mecaz kullanımlar ile dava, anma, yıl dönümü haberleri sayılmaz. Şehit ve patlama haberleri 2 saate kadar taze sayılır. Kapatmak için `EXPLOSION_IMMEDIATE=false`.
+
+## SALDIRI HABERLERİ (kullanıcı isteği, 13.12.2026)
+Taze saldırı haberleri (silahlı, bıçaklı, pompalı tüfekli saldırı, terör saldırısı, rehine olayı, linç, darp) **hiçbir zamanlayıcıya bakılmadan anında** paylaşılır, bekleme listesine girmez. **Okullardaki saldırılar** (okul, lise, ortaokul, üniversite, öğrenci, öğretmen) en öne alınır; sıralama: şehit haberi > okul saldırısı > diğer saldırı ve patlama haberleri. Siber saldırı, sözlü saldırı, spor (hücum, atak), dava, karar, anma ve yıl dönümü haberleri sayılmaz. Saldırı haberleri 2 saate kadar taze sayılır. Kapatmak için `ATTACK_IMMEDIATE=false`.

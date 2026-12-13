@@ -486,7 +486,7 @@ def normal_story_too_young(story: Story) -> bool:
 def story_age_limit_minutes(story: Story) -> int:
     if story.source.startswith("x.com/"):
         return MAX_X_AGE_HOURS * 60
-    if is_immediate_story(story) or is_martyr_news(story) or is_explosion_news(story):
+    if is_immediate_story(story) or is_martyr_news(story) or is_explosion_news(story) or is_attack_news(story):
         return MAX_RSS_BREAKING_AGE_MINUTES
     return MAX_RSS_NORMAL_AGE_MINUTES
 
@@ -2187,6 +2187,28 @@ EXPLOSION_SKIP_RE = re.compile(r"\b(fiyat|satış|talep|nüfus|kahkaha|gol\b|kre
                                r"duruşma|mahkeme|iddianame|yıllar\s+önce|yeniden\s+gündem|film|dizi\b|oyun\b)", re.I)
 
 
+# User 2026-12-13: attack news (school attacks first) goes out at once too
+ATTACK_RE = re.compile(r"\b(saldırı|saldırıda|saldırısı|saldırısında|saldırgan|saldırdı|saldıran|silahlı|silahla|kurşunla|"
+                       r"ateş\s+aç|bıçakla|bıçaklı|bıçaklandı|baltalı|satırlı|pompalı|tüfekle|rehine|katliam|kanlı\s+baskın|"
+                       r"linç|darp\s+ed|darbedildi|dövüldü|vuruldu|vurularak)", re.I)
+ATTACK_SKIP_RE = re.compile(r"\b(siber|sözlü|söz\s*lü|hakaret|eleştiri|kampanya|maç|gol\b|forvet|hücum|ataklar|fiyat|borsa|"
+                            r"yıl\s*dönüm|anma\b|anma\s+tören|dava\b|duruşma|mahkeme|iddianame|karar\s+çıktı|hapis\s+cezası|"
+                            r"yıllar\s+önce|yeniden\s+gündem|film|dizi\b|oyun\b|tatbikat)", re.I)
+SCHOOL_RE = re.compile(r"\b(okul|okulda|okulun|okula|lise|lisede|ortaokul|ilkokul|üniversite|kampüs|sınıf|öğrenci|öğretmen|"
+                       r"müdür\s+yardımcısı|okul\s+müdürü)", re.I)
+
+
+def is_attack_news(story: "Story") -> bool:
+    """A fresh physical attack (armed, knife, terror, school ...) reported in Turkish."""
+    text = unicodedata.normalize("NFC", f"{story.title} {story.summary}")
+    return bool(ATTACK_RE.search(text)) and not ATTACK_SKIP_RE.search(text) and is_turkish(story)
+
+
+def is_school_attack(story: "Story") -> bool:
+    text = unicodedata.normalize("NFC", f"{story.title} {story.summary}")
+    return is_attack_news(story) and bool(SCHOOL_RE.search(text))
+
+
 def is_explosion_news(story: "Story") -> bool:
     """A fresh real explosion reported in Turkish (figurative "fiyatlarda patlama" and old/court stories excluded)."""
     text = unicodedata.normalize("NFC", f"{story.title} {story.summary}")
@@ -2459,8 +2481,11 @@ def main_once(args: argparse.Namespace) -> int:
     martyrs = [story for story in novel if is_martyr_news(story)] if os.getenv("MARTYR_IMMEDIATE", "true").lower() == "true" else []
     if os.getenv("EXPLOSION_IMMEDIATE", "true").lower() == "true":
         martyrs += [story for story in novel if story not in martyrs and is_explosion_news(story)]
+    if os.getenv("ATTACK_IMMEDIATE", "true").lower() == "true":  # user 2026-12-13: attacks, school attacks first
+        martyrs += [story for story in novel if story not in martyrs and is_attack_news(story)]
     if martyrs:
-        martyrs.sort(key=lambda item: (bool(item.video_url), bool(item.image_url), item.score), reverse=True)
+        martyrs.sort(key=lambda item: (is_martyr_news(item), is_school_attack(item), bool(item.video_url),
+                                       bool(item.image_url), item.score), reverse=True)
         try:
             recipients = excluded_recipients(session, h)
         except Exception as exc:
@@ -2479,7 +2504,7 @@ def main_once(args: argparse.Namespace) -> int:
                 done = post_story(chosen, session, h, recipients, allow_text=True, allow_card=True)
                 chosen.title = original
                 if done:
-                    log(f"posted {'martyr' if martyr else 'explosion'} news at once; source={chosen.source}")
+                    log(f"posted {'martyr' if martyr else 'school attack' if is_school_attack(chosen) else 'attack' if is_attack_news(chosen) else 'explosion'} news at once; source={chosen.source}")
                     save_posted_url(state_path, chosen.link)
                     save_story_record(state_path, chosen, True)
                     return 0

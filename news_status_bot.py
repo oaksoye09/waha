@@ -1275,6 +1275,36 @@ def same_event(left_title: str, right_title: str) -> bool:
     return shared >= 3 and shared / min(len(left), len(right)) >= 0.4
 
 
+# User (2026-12-14): the same crime was posted again from another outlet in other words
+# ("borcunu isteyen kisi silahla vuruldu" / "Borcunu istedi, silahla vuruldu!").
+# For crime and attack headlines only: four-letter stems, generic topic words ignored,
+# and a shared place or person name counts as strong evidence.
+_CRIME_EVENT_RE = re.compile(r"cinayet|vurul|öldür|bıçak|silah|saldırı|kurşun|patla|kalaşnikof|yaral|gözaltı|tutukla|şehit", re.IGNORECASE)
+_CRIME_GENERIC = {"isra", "gazz", "fili", "oper", "penç", "kili", "sald", "şehi", "yara", "öldü", "son", "daki",
+                  "habe", "flaş", "acil", "ista", "anka", "izmi", "türk", "polis"}
+
+
+def _crime_tokens(text: str) -> list[str]:
+    text = unicodedata.normalize("NFKC", text).replace("İ", "I").replace("i̇", "i")
+    return re.findall(r"[^\W_]+", text, re.UNICODE)
+
+
+def same_crime_event(left_title: str, right_title: str) -> bool:
+    if not (_CRIME_EVENT_RE.search(left_title) and _CRIME_EVENT_RE.search(right_title)):
+        return False
+    def stems(text):
+        return {t.casefold()[:4] for t in _crime_tokens(text) if len(t) >= 3 and not t.isdigit()
+                and t.casefold() not in SAME_EVENT_STOP_WORDS} - _CRIME_GENERIC
+    def names(text):
+        return {t.casefold()[:4] for t in _crime_tokens(text) if len(t) >= 4 and t[0].isupper()} - _CRIME_GENERIC
+    left, right = stems(left_title), stems(right_title)
+    if not left or not right:
+        return False
+    shared = left & right
+    return (len(shared) >= 3 and len(shared) / min(len(left), len(right)) >= 0.25) or \
+        (len(shared) >= 2 and bool(shared & names(left_title) & names(right_title)))
+
+
 # Posted-story state, one record per URL: {"timestamp": ISO time, "fingerprint": ..., "title": ...}.
 # It remembers what was posted for 30 days even when a Status is deleted on the phone.
 # Older files stored a bare timestamp string per URL; those are read as records too.
@@ -1626,7 +1656,7 @@ def still_unposted(story: Story, session: str, h: dict[str, str]) -> bool:
     except Exception as exc:
         log(f"could not re-read the Status history before posting; skipping to avoid a duplicate ({type(exc).__name__})")
         return False
-    if canonical_url(story.link) in seen or any(same_event(story.title, title) for title in recent_titles):
+    if canonical_url(story.link) in seen or any(same_event(story.title, title) or same_crime_event(story.title, title) for title in recent_titles):
         log(f"another bot has just posted this news; skipping: source={story.source}")
         return False
     if any(headline_similarity(story_fingerprint(story), old) >= 0.65 for old in headlines):
@@ -2469,7 +2499,7 @@ def main_once(args: argparse.Namespace) -> int:
             continue
         # The same event worded differently by another outlet, posted in the last 24 hours
         # by either bot (PC Docker or GitHub) on this WhatsApp account
-        if any(same_event(story.title, title) for title in recent_titles):
+        if any(same_event(story.title, title) or same_crime_event(story.title, title) for title in recent_titles):
             log(f"suppressing same event from another outlet: source={story.source}")
             continue
         novel.append(story)

@@ -1069,3 +1069,7 @@ Taze saldırı haberleri (silahlı, bıçaklı, pompalı tüfekli saldırı, ter
 
 ## ANINDA PAYLAŞIM (kullanıcı isteği, 14.12.2026)
 Şehit, patlama, saldırı ve çok önemli son dakika haberleri artık anında paylaşılmaz; hepsi normal zamanlayıcılarla sırasını bekler. Yalnızca **özel gün kutlamaları** (bayram, kandil, milli günler) anında paylaşılır. Açmak için `MARTYR_IMMEDIATE` / `EXPLOSION_IMMEDIATE` / `ATTACK_IMMEDIATE` / `EMERGENCY_IMMEDIATE` = `true`.
+
+## AYNI SUÇ HABERİNİN TEKRARI (kullanıcı isteği, 14 Aralık 2026)
+
+Aynı suç/saldırı olayı başka bir siteden farklı kelimelerle gelirse son 24 saatte paylaşılmışsa tekrar paylaşılmaz. Kontrol yalnız suç ve saldırı başlıklarında yapılır: kelimelerin ilk 4 harfi karşılaştırılır, genel kelimeler (İsrail, Gazze, saldırı, şehit, büyük şehir adları gibi) sayılmaz, ortak bir yer veya kişi adı (ör. Kağıthane) güçlü kanıt sayılır. Örnek: "Borcunu isteyen kişi silahla vuruldu" ile "Borcunu istedi, silahla vuruldu!" aynı haberdir.

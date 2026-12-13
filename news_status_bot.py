@@ -2478,8 +2478,9 @@ def main_once(args: argparse.Namespace) -> int:
         return 0
     # User (2026-12-10): martyr news goes out at once; no timer applies to it
     # User (2026-12-13): explosion news too
-    martyrs = [story for story in novel if is_martyr_news(story)] if os.getenv("MARTYR_IMMEDIATE", "true").lower() == "true" else []
-    if os.getenv("EXPLOSION_IMMEDIATE", "true").lower() == "true":
+    # User (2026-12-14): martyr and explosion priority removed (too many posts); they wait in the normal queue again
+    martyrs = [story for story in novel if is_martyr_news(story)] if os.getenv("MARTYR_IMMEDIATE", "false").lower() == "true" else []
+    if os.getenv("EXPLOSION_IMMEDIATE", "false").lower() == "true":
         martyrs += [story for story in novel if story not in martyrs and is_explosion_news(story)]
     if os.getenv("ATTACK_IMMEDIATE", "true").lower() == "true":  # user 2026-12-13: attacks, school attacks first
         martyrs += [story for story in novel if story not in martyrs and is_attack_news(story)]

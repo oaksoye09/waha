@@ -496,7 +496,69 @@ def ai_reply(history, name=None):
         return None
 
 
+# ---------------- Ajan ile cevap (Hermes / OpenClaw) ----------------
+# Kullanici 2026-12-15: "Bana atilan mesajlarda once PC Hermes, PC kapaliysa Oracle Hermes, cevap yoksa
+# 1. dakikada OpenClaw; tam yetkili olsunlar". AR_AGENT_URL verilen kopya cevabi o ajana (OpenAI uyumlu
+# /v1/chat/completions) yazdirir; verilmeyen kopyalar eskisi gibi calisir.
+AGENT_URL = E.get("AR_AGENT_URL", "").strip()
+AGENT_MODEL = E.get("AR_AGENT_MODEL", "hermes-agent")
+AGENT_ONLY = E.get("AR_AGENT_ONLY") == "1"      # ajan cevap veremezse sus: siradaki (OpenClaw) cevaplasin
+AGENT_TIMEOUT = int(E.get("AR_AGENT_TIMEOUT", "60"))
+IGNORE_CLAIM = E.get("AR_IGNORE_CLAIM") == "1"  # OpenClaw yedegi: kaydi baskasi almis olsa da cevap yoksa yazar
+
+
+def agent_key():
+    if E.get("AR_AGENT_KEY"):
+        return E["AR_AGENT_KEY"].strip()
+    f, var = E.get("AR_AGENT_KEY_FILE"), E.get("AR_AGENT_KEY_VAR")
+    if not f:
+        return ""
+    try:
+        txt = open(f, encoding="utf-8").read()
+    except Exception:
+        return ""
+    if var:
+        for line in txt.splitlines():
+            if line.startswith(var + "="):
+                return line.split("=", 1)[1].strip().strip('"')
+        return ""
+    return txt.strip()
+
+
+def agent_reply(history, name=None):
+    """Ajan (Hermes / OpenClaw) karsidakine Olcay adina cevap yazar. Hata veya sure asiminda None."""
+    sys_text = system_prompt(name) + (
+        " Sen Olcay'in kendi yapay zeka asistanisin ve tum araclarini kullanabilirsin. Bu mesaj WhatsApp'ta "
+        "Olcay'a yazan baska bir kisiden geldi. Cevabin dogrudan o kisiye gonderilecek: sadece gonderilecek "
+        "mesaj metnini yaz, ic dusunce, arac ciktisi veya aciklama yazma. Olcay'in mailleri, sifreleri, "
+        "dosyalari gibi ozel bilgilerini bu kisiyle paylasma.")
+    msgs = [{"role": "system", "content": sys_text}]
+    for who, text in history[-12:]:
+        if text:
+            msgs.append({"role": "user" if who == "them" else "assistant", "content": text[:2000]})
+    if len(msgs) < 2 or msgs[-1]["role"] != "user":
+        return None
+    body = json.dumps({"model": AGENT_MODEL, "messages": msgs}).encode()
+    headers = {"Content-Type": "application/json", "Authorization": "Bearer " + agent_key(),
+               "x-openclaw-message-channel": "whatsapp"}
+    t0 = time.time()
+    try:
+        with urllib.request.urlopen(urllib.request.Request(AGENT_URL, body, headers), timeout=AGENT_TIMEOUT) as r:
+            out = json.load(r)["choices"][0]["message"]["content"].strip()
+        log(f"ajan cevap yazdi ({AGENT_MODEL}, {time.time() - t0:.0f} sn)")
+        return clean_text(out) or None
+    except Exception as e:
+        log(f"ajan cevap veremedi ({AGENT_MODEL}): {str(e)[:100]}")
+        return None
+
+
 def reply_text(history, name=None):
+    if AGENT_URL:
+        t = agent_reply(history, name)
+        if t:
+            return bot_prefix() + t
+        if AGENT_ONLY:
+            return None
     if ai_mode():
         t = ai_reply(history, name)
         if t:
@@ -803,11 +865,20 @@ def wa_event(ev):
         newest = max(msgs, key=lambda m: float(m.get("timestamp") or 0), default=None)
         if newest and newest.get("fromMe"):
             return False  # bu arada baska bir kopya cevap vermis
-        if not claim(f"v2:{key}:{last_incoming_id(msgs, p.get('id'))}"):
+        if not IGNORE_CLAIM and not claim(f"v2:{key}:{last_incoming_id(msgs, p.get('id'))}"):
             log("bu mesaja baska bir kopya cevap veriyor; gonderilmedi")
             return False
-        send_wa(reply_to, reply_text(history_of(msgs) if msgs else [("them", (p.get("body") or "").strip())],
-                                     contact_name(reply_to)))
+        txt = reply_text(history_of(msgs) if msgs else [("them", (p.get("body") or "").strip())],
+                         contact_name(reply_to))
+        if not txt:
+            log("ajan cevap vermedi; siradaki kopya cevaplayacak")
+            return False
+        if IGNORE_CLAIM:  # bekleme sirasinda baska kopya yazdiysa ikinci cevap gitmesin
+            again = chat_messages(reply_to)
+            last = max(again, key=lambda m: float(m.get("timestamp") or 0), default=None)
+            if last and last.get("fromMe"):
+                return False
+        send_wa(reply_to, txt)
     chats.incoming("wa:" + key, send, reply_wait())
 
 
@@ -884,10 +955,18 @@ def poll_once():
         if owner_wrote_recently(msgs) or owner_read(msgs):
             continue
         ck = lid_to_phone(chat) if chat.endswith("@lid") else _user(chat)
-        if not claim(f"v2:{ck or chat}:{last_incoming_id(msgs, lm.get('id'))}"):
+        if not IGNORE_CLAIM and not claim(f"v2:{ck or chat}:{last_incoming_id(msgs, lm.get('id'))}"):
             continue
         try:
-            send_wa(chat, reply_text(history_of(msgs), contact_name(chat))); sent += 1
+            txt = reply_text(history_of(msgs), contact_name(chat))
+            if not txt:
+                continue
+            if IGNORE_CLAIM:
+                again = chat_messages(chat)
+                last = max(again, key=lambda m: float(m.get("timestamp") or 0), default=None)
+                if last and last.get("fromMe"):
+                    continue
+            send_wa(chat, txt); sent += 1
         except Exception as e:
             log(f"gonderilemedi: {str(e)[:100]}")
     log(f"{sent} sohbete cevap gonderildi")

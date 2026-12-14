@@ -559,7 +559,7 @@ Kurallar:
 - Aynı videonun parçaları arasında 4 saat 15 dakika bekleme.
 - Son parça yayımlandıktan sonra normal yayın aralığını yeniden başlat.
 - **Güncel uygulama:** En fazla 5 parça (7,5 dakika) bölünür. Daha uzun videolar yarım kalmasın diye hiç paylaşılmaz.
-- **Parça yazıları (kullanıcı, 2026-12-14):** Parçaların altına aynı yazı yazılmaz. Haber metni parçalara bölüştürülür: 1. parçada metnin başı, sonraki parçada birincide yazmayan devamı olur; böylece metnin tamamı sığar. Kaynak ve bağlantı son parçanın altına yazılır.
+- **Parça yazıları (kullanıcı, 2026-12-14):** Yazının tamamı (kaynak ve bağlantı dahil) 1. videonun altına sığıyorsa hepsi 1. videonun altına yazılır, 2. videonun altına hiçbir şey yazılmaz. Yazı uzunsa ve 1. videonun altına sığmıyorsa, sığmayan kısım 2. videonun altına (gerekirse sonrakilere) yazılır. Aynı yazı iki videoya tekrar yazılmaz.
 
 ## 11. ZAMANLAYICILAR
 

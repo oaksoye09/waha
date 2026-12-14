@@ -507,10 +507,15 @@ AGENT_TIMEOUT = int(E.get("AR_AGENT_TIMEOUT", "60"))
 IGNORE_CLAIM = E.get("AR_IGNORE_CLAIM") == "1"  # OpenClaw yedegi: kaydi baskasi almis olsa da cevap yoksa yazar
 
 
-def agent_key():
-    if E.get("AR_AGENT_KEY"):
-        return E["AR_AGENT_KEY"].strip()
-    f, var = E.get("AR_AGENT_KEY_FILE"), E.get("AR_AGENT_KEY_VAR")
+# Ikinci ajan (kullanici 2026-12-15: "Oracle Hermes mesaj atmaz ise Claw atsin"): AR_AGENT2_URL verilirse
+# 1. ajan cevap veremeyince 2. ajan (OpenClaw) cevap yazar.
+AGENT2_URL = E.get("AR_AGENT2_URL", "").strip()
+
+
+def agent_key(n=""):
+    if E.get(f"AR_AGENT{n}_KEY"):
+        return E[f"AR_AGENT{n}_KEY"].strip()
+    f, var = E.get(f"AR_AGENT{n}_KEY_FILE"), E.get(f"AR_AGENT{n}_KEY_VAR")
     if not f:
         return ""
     try:
@@ -525,8 +530,10 @@ def agent_key():
     return txt.strip()
 
 
-def agent_reply(history, name=None):
+def agent_reply(history, name=None, n=""):
     """Ajan (Hermes / OpenClaw) karsidakine Olcay adina cevap yazar. Hata veya sure asiminda None."""
+    url = E.get(f"AR_AGENT{n}_URL", "").strip()
+    model = E.get(f"AR_AGENT{n}_MODEL", "hermes-agent")
     sys_text = system_prompt(name) + (
         " Sen Olcay'in kendi yapay zeka asistanisin ve tum araclarini kullanabilirsin. Bu mesaj WhatsApp'ta "
         "Olcay'a yazan baska bir kisiden geldi. Cevabin dogrudan o kisiye gonderilecek: sadece gonderilecek "
@@ -538,22 +545,39 @@ def agent_reply(history, name=None):
             msgs.append({"role": "user" if who == "them" else "assistant", "content": text[:2000]})
     if len(msgs) < 2 or msgs[-1]["role"] != "user":
         return None
-    body = json.dumps({"model": AGENT_MODEL, "messages": msgs}).encode()
-    headers = {"Content-Type": "application/json", "Authorization": "Bearer " + agent_key(),
+    body = json.dumps({"model": model, "messages": msgs}).encode()
+    headers = {"Content-Type": "application/json", "Authorization": "Bearer " + agent_key(n),
                "x-openclaw-message-channel": "whatsapp"}
     t0 = time.time()
     try:
-        with urllib.request.urlopen(urllib.request.Request(AGENT_URL, body, headers), timeout=AGENT_TIMEOUT) as r:
+        with urllib.request.urlopen(urllib.request.Request(url, body, headers), timeout=AGENT_TIMEOUT) as r:
             out = json.load(r)["choices"][0]["message"]["content"].strip()
-        log(f"ajan cevap yazdi ({AGENT_MODEL}, {time.time() - t0:.0f} sn)")
+        log(f"ajan cevap yazdi ({model}, {time.time() - t0:.0f} sn)")
         return clean_text(out) or None
     except Exception as e:
-        log(f"ajan cevap veremedi ({AGENT_MODEL}): {str(e)[:100]}")
+        log(f"ajan cevap veremedi ({model}): {str(e)[:100]}")
         return None
 
 
+def agent_chain(history, name=None):
+    """Once 1. ajan (Hermes); cevap veremezse 2. ajan (OpenClaw). Ilk dolu cevap onekiyle doner."""
+    t = agent_reply(history, name, "")
+    if t:
+        return bot_prefix() + t
+    t = agent_reply(history, name, "2")
+    if t:
+        return E.get("AR_AGENT2_PREFIX", CLAW_PREFIX) + t
+    return None
+
+
 def reply_text(history, name=None):
-    if AGENT_URL:
+    if AGENT_URL and AGENT2_URL:
+        t = agent_chain(history, name)
+        if t:
+            return t
+        if AGENT_ONLY:
+            return None
+    elif AGENT_URL:
         t = agent_reply(history, name)
         if t:
             return bot_prefix() + t

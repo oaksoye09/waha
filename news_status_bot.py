@@ -1848,6 +1848,70 @@ def make_news_card(story: "Story", breaking: bool) -> bytes | None:
     return output.getvalue()
 
 
+VIDEO_CAPTION_LIMIT = int(os.getenv("VIDEO_CAPTION_LIMIT", "950"))
+
+
+def _split_text_evenly(text: str, parts: int, limit: int) -> list[str]:
+    """Cut text into `parts` pieces of similar length at sentence (else word) boundaries.
+    No piece repeats another; each stays within `limit` (the last ends with … if text is too long)."""
+    text = text.strip()
+    if parts <= 1:
+        return [text if len(text) <= limit else text[:limit - 1].rstrip() + "…"]
+    units = [u for u in re.split(r"(?<=[.!?…])\s+|\n+", text) if u.strip()]
+    if len(units) < parts:
+        units = text.split()
+    target = max(1, len(text) // parts)
+    pieces: list[str] = []
+    current = ""
+    for i, unit in enumerate(units):
+        remaining_units = len(units) - i
+        remaining_slots = parts - len(pieces)
+        joined = f"{current} {unit}".strip() if current else unit
+        must_close = current and (len(joined) > limit or (len(current) >= target and remaining_slots - 1 > 0 and remaining_units >= remaining_slots - 1))
+        if must_close and len(pieces) < parts - 1:
+            pieces.append(current)
+            current = unit
+        else:
+            current = joined
+    pieces.append(current)
+    pieces = [p if len(p) <= limit else p[:limit - 1].rstrip() + "…" for p in pieces]
+    return pieces + [""] * (parts - len(pieces))
+
+
+def video_part_captions(story: Story, details: str, cities: list[str], total: int) -> list[str]:
+    """One caption per video part. The story text is shared out: part 1 starts it, the next part
+    continues where it stopped; the source and link close the last part."""
+    if story.source.startswith("x.com/"):
+        handle = story.source.split("/", 1)[1]
+        footer = f"@{handle} | {story.page_name or handle}\n{story.link}"
+    else:
+        footer = f"{story.source}\n{story.link}"
+    if cities:
+        footer = f"\U0001F4CD {', '.join(cities)}\n{footer}"
+    text = story.title.strip()
+    if details:
+        text = f"{text}\n{details}"
+    if total <= 1:
+        room = VIDEO_CAPTION_LIMIT - len(footer) - 2
+        return [f"{_split_text_evenly(text, 1, max(100, room))[0]}\n\n{footer}"]
+    marker_room = 12
+    room = VIDEO_CAPTION_LIMIT - marker_room
+    pieces = _split_text_evenly(text, total, room)
+    # the last part also has to hold the footer: if it overflows, shorten that piece
+    last_room = room - len(footer) - 2
+    if len(pieces[-1]) > last_room:
+        pieces[-1] = pieces[-1][:max(0, last_room - 1)].rstrip() + "…"
+    captions = []
+    for index, piece in enumerate(pieces, start=1):
+        cap = f"({index}/{total})"
+        if piece:
+            cap += f"\n{piece}" if index == 1 else f" …{piece}"
+        if index == total:
+            cap += f"\n\n{footer}"
+        captions.append(cap)
+    return captions
+
+
 def post_story(story: Story, session: str, h: dict[str, str], recipients: list[str] | None, allow_text: bool = False, allow_card: bool = False) -> bool:
     if story.source.startswith('x.com/'):
         handle = story.source.split('/', 1)[1]
@@ -1877,19 +1941,11 @@ def post_story(story: Story, session: str, h: dict[str, str], recipients: list[s
         except Exception as exc:
             log(f"video preparation failed; skipping instead of posting an unrelated text status ({type(exc).__name__}: {exc})")
             return False
-        title_lines = story.title.splitlines() or [story.title]
-        if len(story.title) <= 500:
-            caption = story.title + "\n" + caption
-        else:
-            long_text = "\n".join(title_lines)
-            footer = "\n" + attribution
-            caption = long_text[:max(0, 950 - len(footer))].rstrip() + "…" + footer
         total = len(video_parts)
+        part_captions = video_part_captions(story, details, cities, total)
         for index, part in enumerate(video_parts, start=1):
-            # Parts go out back to back; the full caption on the first, a short marker on the rest
-            part_caption = caption if index == 1 else f"({index}/{total}) {story.title[:200]}"
-            if total > 1 and index == 1:
-                part_caption = f"(1/{total})\n{caption}"
+            # User's rule (2026-12-14): each part carries a different piece of the text, so the whole story fits
+            part_caption = part_captions[index - 1]
             body = {"file": {"mimetype": "video/mp4", "data": part.split(",", 1)[1], "filename": f"status-{index}.mp4"}, "caption": part_caption, "convert": False}
             if recipients is not None:
                 body["contacts"] = recipients

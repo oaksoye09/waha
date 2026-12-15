@@ -217,7 +217,7 @@ Aşağıdaki hesapları takip et ve yeni paylaşımları kontrol et. **Geriye d�
 19. https://x.com/telqraft
 20. https://x.com/belgeseIdunyasi
 21. https://x.com/Haber
-22. https://x.com/AstMedyaTr
+22. ~~https://x.com/AstMedyaTr~~ (15.12.2026: hesap X'te yok, listeden çıkarıldı)
 23. https://x.com/HavaSosyalMedya
 24. https://x.com/ZamHaberAjans
 25. https://x.com/tgrthabertv

@@ -692,7 +692,7 @@ def history_of(msgs):
     return out
 
 
-COORD = E.get("AR_COORDINATOR_URL", "https://hook.92-5-140-225.sslip.io").rstrip("/")
+COORD = E.get("AR_COORDINATOR_URL", "https://hook.156-233-71-246.sslip.io").rstrip("/")
 
 
 def claim(msg_key):

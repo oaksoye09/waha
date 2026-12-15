@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import concurrent.futures
+import threading
 import datetime as dt
 import email.utils
 import html
@@ -547,6 +548,9 @@ def is_gusholder_roundup(text: str) -> bool:
     return False
 
 
+X_PROXY_SLOTS = threading.BoundedSemaphore(int(os.getenv("X_PROXY_PARALLEL", "3")))
+
+
 def fetch_x_profile(profile_url: str, source: str) -> list[Story]:
     """Read public X profile timeline HTML without an RSS proxy; only public posts are parsed."""
     request_url = profile_url
@@ -556,7 +560,12 @@ def fetch_x_profile(profile_url: str, source: str) -> list[Story]:
     if proxy:
         request_url = f"{proxy}/{urlparse(profile_url).path.strip('/').split('/')[0]}"
         request_headers["X-Api-Key"] = os.getenv("WAHA_API_KEY", "")
-    response = requests.get(request_url, headers=request_headers, timeout=22)
+        # The TSArena server (Istanbul) slows many parallel connections from one foreign IP:
+        # at most X_PROXY_PARALLEL X pages at a time through the proxy, with a longer wait.
+        with X_PROXY_SLOTS:
+            response = requests.get(request_url, headers=request_headers, timeout=45)
+    else:
+        response = requests.get(request_url, headers=request_headers, timeout=22)
     response.raise_for_status()
     page = response.text
     handle = urlparse(profile_url).path.strip("/").split("/")[0]

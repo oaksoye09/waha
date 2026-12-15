@@ -538,7 +538,10 @@ def agent_reply(history, name=None, n=""):
         " Sen Olcay'in kendi yapay zeka asistanisin ve tum araclarini kullanabilirsin. Bu mesaj WhatsApp'ta "
         "Olcay'a yazan baska bir kisiden geldi. Cevabin dogrudan o kisiye gonderilecek: sadece gonderilecek "
         "mesaj metnini yaz, ic dusunce, arac ciktisi veya aciklama yazma. Olcay'in mailleri, sifreleri, "
-        "dosyalari gibi ozel bilgilerini bu kisiyle paylasma.")
+        "dosyalari gibi ozel bilgilerini bu kisiyle paylasma. "
+        "DIL KURALI: Kisi Turkce yazdiysa cevabin TAMAMEN Turkce olsun; tek bir Ingilizce kelime bile "
+        "kullanma (ornek: context yerine baglam/bilgi, update yerine guncelleme, ok yerine tamam). "
+        "Gondermeden once cevabini kontrol et, Ingilizce sozcuk varsa Turkcesiyle degistir.")
     msgs = [{"role": "system", "content": sys_text}]
     for who, text in history[-12:]:
         if text:

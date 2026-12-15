@@ -25,7 +25,10 @@ concurrency:
 
 jobs:
   post:
-    if: github.repository == 'oaksoye09/waha'
+    # 2026-12-15: the TSArena bot now runs ON the server (/opt/waha-news, BOT_ROLE=oracle, 60 s loop).
+    # TSArena's DDoS layer slows big replies to foreign IPs, so this GitHub copy is off unless
+    # the repository variable NEWS_ORACLE_ON_GITHUB is 'true'. The Render fallback below still runs.
+    if: github.repository == 'oaksoye09/waha' && vars.NEWS_ORACLE_ON_GITHUB == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:

@@ -10,7 +10,7 @@
 > - Güncelleme: 8 Aralık 2026 (gece, sonra). Kullanıcının isteğiyle **anında paylaşım geri açıldı**: komik, viral, ilgi gören, tepki çeken haberler ve çok önemli son dakika haberleri (en az 75 puan) sayaçları beklemeden paylaşılır. **İki anında paylaşım arasında en az 2 saat 15 dakika** olur (son anında paylaşımdan sayılır, `PRIORITY_MIN_INTERVAL_MINUTES=135`). Anında paylaşımlar üç sayacı sıfırlamaz. Herhangi iki paylaşım arası en az 30 dakika kuralı sürer.
 > - Güncelleme: 8 Aralık 2026 (gece, en son). Kullanıcının isteğiyle iki anında paylaşım arası **2 saat 15 dakikadan 3 saat 15 dakikaya** çıkarıldı (`PRIORITY_MIN_INTERVAL_MINUTES=195`). Neden: WhatsApp Durumunda çok fazla paylaşım oluyordu.
 > - Güncelleme: 8 Aralık 2026 (gece, en son 2). Kullanıcının isteğiyle **herhangi iki paylaşım arası** (anında paylaşımlar dahil, türü ne olursa olsun) **30 dakikadan 3 saat 15 dakikaya** çıkarıldı (`ANY_POST_MIN_GAP_MINUTES=195`). Böylece Durumda en fazla 3 saat 15 dakikada bir paylaşım olur.
-> - Bu yazı dört botun hepsinde geçerlidir ve her birinde bir kopyası bulunur: PC bot klasörü, GitHub `core` (TSArena ve Render botları buradan çalışır), Fly.io imajı (`/opt/newsbot/`), TSArena sunucusu (`/opt/waha/`).
+> - Bu yazı dört botun hepsinde geçerlidir ve her birinde bir kopyası bulunur: PC bot klasörü, GitHub `core` (Render botu buradan çalışır; TSArena botu kodunu buradan çeker), Fly.io imajı (`/opt/newsbot/`), TSArena sunucusu (`/opt/waha/`).
 > - Geçerli olduğu yerler: PC (Docker + WAHA), TSArena, Fly.io, Render. Değişiklikler dördüne birden uygulanır.
 
 ---
@@ -677,7 +677,9 @@ Sadece Docker'ın açık olması yeterli değildir. Gerçek gönderim yeteneği 
 
 ### İkinci kademe: TSArena
 
-Yerel bilgisayar kapalıysa, Docker çalışmıyorsa veya WAHA gönderim yapamıyorsa TSArena otomatik devreye girsin. TSArena'un kendi servisleri, WAHA bağlantısı ve WhatsApp oturumu çalışır durumda olmalıdır.
+> 2026-12-15: TSArena botu artık doğrudan TSArena sunucusunda çalışır (`/opt/waha-news`, Docker, 60 saniyelik döngü, `BOT_ROLE=oracle`; kod GitHub `core` dalından `haber-botu-guncelle` ile 30 dakikada bir güncellenir). GitHub'daki eski kopya yalnızca `NEWS_ORACLE_ON_GITHUB=true` değişkeniyle çalışır, çünkü TSArena'nın DDoS koruma katmanı yurt dışına giden büyük cevapları yavaşlatıyor. Sıra kuralı değişmedi.
+
+Yerel bilgisayar kapalıysa, Docker çalışmıyorsa veya WAHA gönderim yapamıyorsa TSArena otomatik devreye girsin. TSArena'nın kendi servisleri, WAHA bağlantısı ve WhatsApp oturumu çalışır durumda olmalıdır.
 
 ### Üçüncü kademe: Fly.io
 

@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Otomatik cevap: sana WhatsApp'tan (ve Oracle'da Telegram'dan) birebir yazanlara cevap verir.
+"""Otomatik cevap: sana WhatsApp'tan (ve TSArena'da Telegram'dan) birebir yazanlara cevap verir.
 
 mode "ai": yapay zeka sohbetin son mesajlarini okuyup karsidakinin sorusuna/mesajina uygun kisa bir cevap
 yazar (yapay zeka yoksa veya hata verirse sabit metin gider). mode "fixed": hep ayni sabit metin.
 
-Sira (haber botu gibi): PC -> Oracle -> Hermes -> Fly -> Render. Her kopya ayni WhatsApp hesabinin
+Sira (haber botu gibi): PC -> TSArena -> Hermes -> Fly -> Render. Her kopya ayni WhatsApp hesabinin
 mesajlarini gorur; gelen bir mesaja once PC cevap verir, kendi sirasi gelene kadar bekleyen digerleri
 sohbette bir cevap gorunce vazgecer. Sen bir sohbete yazinca o sohbete 12 saat otomatik cevap gitmez.
 Render bir sunucu calistiramadigi icin GitHub isinde --poll ile son sohbetlere bakar.
@@ -23,7 +23,7 @@ CONFIG_URL = E.get("AR_CONFIG_URL", "https://raw.githubusercontent.com/oaksoye09
 DEFAULT_TEXT = "Şu an çevrimdışıyım, daha sonra size ulaşacağım."
 # Gelen mesajdan sonra bekleme: once PC cevap verir, digerleri ancak o cevap vermezse
 DELAY = {"pc": 20, "oracle": 45, "hermes": 58, "render": 95, "fly": 120, "claw": 0}.get(ROLE, 45)  # Fly en sonda (2026-12-12)
-# "hermes": cevap Oracle'daki Hermes'in kendi WhatsApp baglantisindan gider (hermes send)
+# "hermes": cevap TSArena'daki Hermes'in kendi WhatsApp baglantisindan gider (hermes send)
 SENDER = E.get("AR_SENDER", "hermes" if ROLE == "hermes" else "waha")
 PORT = int(E.get("AR_PORT", "8090"))
 DATA = E.get("AR_DATA", "/data")
@@ -565,7 +565,7 @@ def ai_reply(history, name=None):
 
 
 # ---------------- Ajan ile cevap (Hermes / OpenClaw) ----------------
-# Kullanici 2026-12-15: "Bana atilan mesajlarda once PC Hermes, PC kapaliysa Oracle Hermes, cevap yoksa
+# Kullanici 2026-12-15: "Bana atilan mesajlarda once PC Hermes, PC kapaliysa TSArena Hermes, cevap yoksa
 # 1. dakikada OpenClaw; tam yetkili olsunlar". AR_AGENT_URL verilen kopya cevabi o ajana (OpenAI uyumlu
 # /v1/chat/completions) yazdirir; verilmeyen kopyalar eskisi gibi calisir.
 AGENT_URL = E.get("AR_AGENT_URL", "").strip()
@@ -575,7 +575,7 @@ AGENT_TIMEOUT = int(E.get("AR_AGENT_TIMEOUT", "60"))
 IGNORE_CLAIM = E.get("AR_IGNORE_CLAIM") == "1"  # OpenClaw yedegi: kaydi baskasi almis olsa da cevap yoksa yazar
 
 
-# Ikinci ajan (kullanici 2026-12-15: "Oracle Hermes mesaj atmaz ise Claw atsin"): AR_AGENT2_URL verilirse
+# Ikinci ajan (kullanici 2026-12-15: "TSArena Hermes mesaj atmaz ise Claw atsin"): AR_AGENT2_URL verilirse
 # 1. ajan cevap veremeyince 2. ajan (OpenClaw) cevap yazar.
 AGENT2_URL = E.get("AR_AGENT2_URL", "").strip()
 
@@ -702,8 +702,8 @@ COORD = E.get("AR_COORDINATOR_URL", "https://hook.156-233-71-246.sslip.io").rstr
 
 
 def claim(msg_key):
-    """Ayni mesaja birden fazla kopya cevap vermesin: Oracle'daki koordinatorden "bu mesaj benim" kaydi alinir.
-    Kaydi ilk alan cevaplar (False = baska kopya almis). Koordinatore ulasilamazsa (Oracle kapali) sohbet
+    """Ayni mesaja birden fazla kopya cevap vermesin: TSArena'daki koordinatorden "bu mesaj benim" kaydi alinir.
+    Kaydi ilk alan cevaplar (False = baska kopya almis). Koordinatore ulasilamazsa (TSArena kapali) sohbet
     gecmisi kontrolune guvenilir."""
     body = json.dumps({"bot": ("ar-" + ROLE)[:20], "url": "otomatik-cevap:" + msg_key, "title": ""}).encode()
     req = urllib.request.Request(COORD + "/bot/claim", body, {"Content-Type": "application/json", "X-Api-Key": WAHA_KEY})
@@ -731,7 +731,7 @@ def last_incoming_id(msgs, fallback=""):
 
 def reply_wait():
     """Gelen mesajdan sonra ne kadar beklenir: auto-reply.json reply_after_minutes (kullanici 2026-12-12:
-    "2 saat bakmazsam cevap gitsin") + kopyanin sira payi (PC once, sonra Oracle ...)."""
+    "2 saat bakmazsam cevap gitsin") + kopyanin sira payi (PC once, sonra TSArena ...)."""
     if E.get("AR_WAIT_MINUTES"):  # kopyaya ozel bekleme (Claw: 8 saat, kullanici 2026-12-13)
         return float(E["AR_WAIT_MINUTES"]) * 60 + DELAY
     return float(CFG.get("reply_after_minutes") or 0) * 60 + DELAY
@@ -1015,7 +1015,7 @@ def ensure_webhook():
             current = cfg.get("webhooks") or []
             if any(h.get("url") == url and "message.any" in (h.get("events") or []) for h in current):
                 log("WhatsApp baglantisi hazir"); return
-            # Ayni oturuma bagli diger kopyalarin adresleri korunur (Oracle'da hem servis hem Hermes sirasi var)
+            # Ayni oturuma bagli diger kopyalarin adresleri korunur (TSArena'da hem servis hem Hermes sirasi var)
             cfg["webhooks"] = [h for h in current if h.get("url") != url] + [{"url": url, "events": ["message.any"]}]
             waha(f"/api/sessions/{SESSION}", {"config": cfg}, method="PUT")
             log("WhatsApp mesajlari bu programa yonlendirildi"); return
@@ -1119,7 +1119,7 @@ def telegram_loop():
                                 return False
                         except Exception as e:
                             log(f"Telegram okundu bilgisi alinamadi: {str(e)[:80]}")
-                    # Same order as WhatsApp (PC first, then Oracle ...): only one copy answers a message
+                    # Same order as WhatsApp (PC first, then TSArena ...): only one copy answers a message
                     if not claim(f"tg:{chat}:{last_in}"):
                         return False
                     await client.send_message(chat, reply_text(hist, tg_name))

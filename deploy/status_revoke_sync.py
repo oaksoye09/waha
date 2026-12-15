@@ -4,7 +4,7 @@
 WAHA sends a message.revoked webhook when one of our own Status posts is
 deleted on another linked device (the phone). This service then sends the
 same deletion through WAHA, so every viewer gets it, including those the
-phone itself would not reach. Every WAHA (Oracle, Fly, Render, laptop) may
+phone itself would not reach. Every WAHA (TSArena, Fly, Render, laptop) may
 point its webhook here; each Status is deleted only once.
 """
 from __future__ import annotations
@@ -103,7 +103,7 @@ def own_status_revoke(event: dict) -> str | None:
 
 
 # --- News bot coordination ----------------------------------------------------------------
-# Several news bots post to the same WhatsApp account (PC Docker, GitHub via this Oracle
+# Several news bots post to the same WhatsApp account (PC Docker, GitHub via this TSArena
 # server, Fly). They report here every poll (/bot/beat), so a bot only posts while every
 # bot before it in the order is silent, and they claim a story here (/bot/claim) before
 # posting it, so the same news (same link, or the same event from another outlet) is posted

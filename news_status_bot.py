@@ -551,7 +551,7 @@ def fetch_x_profile(profile_url: str, source: str) -> list[Story]:
     """Read public X profile timeline HTML without an RSS proxy; only public posts are parsed."""
     request_url = profile_url
     request_headers = {"User-Agent": USER_AGENT, "Accept": "text/html,application/xhtml+xml", "Referer": "https://x.com/"}
-    # X refuses GitHub's servers, so on GitHub the page is fetched through the Oracle server (deploy/oracle-x-proxy.sh)
+    # X refuses GitHub's servers, so on GitHub the page is fetched through the TSArena server (deploy/oracle-x-proxy.sh)
     proxy = os.getenv("X_PROXY_URL", "").rstrip("/")
     if proxy:
         request_url = f"{proxy}/{urlparse(profile_url).path.strip('/').split('/')[0]}"
@@ -1506,7 +1506,7 @@ def previously_posted(session: str, h: dict[str, str]) -> tuple[set[str], set[st
             for link in re.findall(r"https?://[^\s<>]+", body):
                 seen.add(canonical_url(link.rstrip(".,)")))
             # Own Status headlines on every page, including those posted by the other
-            # bot (GitHub/Oracle or PC Docker) on the same WhatsApp account, so the same
+            # bot (GitHub/TSArena or PC Docker) on the same WhatsApp account, so the same
             # news from another site is not posted again.
             headline = re.split(r"\r?\n|\\n", body.removeprefix("🔴").strip(), maxsplit=1)[0].strip()
             if len(re.sub(r"\W", "", headline)) >= 20:
@@ -1524,31 +1524,31 @@ def previously_posted(session: str, h: dict[str, str]) -> tuple[set[str], set[st
     return seen, headlines, last_posted, recent_titles
 
 
-# Several bots post to this WhatsApp account (PC Docker, GitHub via Oracle, Fly). They see each
+# Several bots post to this WhatsApp account (PC Docker, GitHub via TSArena, Fly). They see each
 # other's Statuses in the account's Status history; these two checks close the remaining gaps.
 MIN_GAP_ANY_BOT_MINUTES = float(os.getenv("MIN_GAP_ANY_BOT_MINUTES", "3"))
 _jitter_done = False
 
 
 # Order of the bots: the first active one posts, the others stand by. Each bot reports to the
-# coordinator on the Oracle server every poll (deploy/status_revoke_sync.py, /bot/beat) and
+# coordinator on the TSArena server every poll (deploy/status_revoke_sync.py, /bot/beat) and
 # claims a story there before posting it (/bot/claim).
 BOT_ROLE = os.getenv("BOT_ROLE", "").strip().lower()
 COORDINATOR_URL = os.getenv("COORDINATOR_URL", "").rstrip("/")
-# User's order: PC Docker first, then Oracle (the GitHub bot posting through Oracle's WAHA),
+# User's order: PC Docker first, then TSArena (the GitHub bot posting through TSArena's WAHA),
 # then Fly, then Render (a GitHub job posting through Render's WAHA)
 BOT_ORDER = ("pc", "oracle", "fly", "render")
 # Every bot scans every 15 minutes at the same clock minutes; one missed scan is tolerated
 BEAT_TIMEOUT_MINUTES = {"pc": 25, "oracle": 25, "fly": 25, "render": 25}
-# Same scan times for every bot (GitHub is dispatched by Oracle at :00/:15/:30/:45)
+# Same scan times for every bot (GitHub is dispatched by TSArena at :00/:15/:30/:45)
 POLL_AT_MINUTES = [int(m) for m in os.getenv("NEWS_POLL_AT_MINUTES", "0,15,30,45").split(",") if m.strip().isdigit()]
 FLY_PING_URL = os.getenv("FLY_PING_URL", "https://waha-bvu8zw.fly.dev/ping")
 # Without the coordinator, a standby bot posts only when nobody has posted for this long
 FALLBACK_QUIET_MINUTES = 60
-# When the Oracle server is down altogether, the GitHub bot cannot post either (it posts
-# through Oracle's WAHA), so Fly takes over once nobody has posted for this long
+# When the TSArena server is down altogether, the GitHub bot cannot post either (it posts
+# through TSArena's WAHA), so Fly takes over once nobody has posted for this long
 # (and nobody posted for longer than the regular interval, so the PC is off too)
-ORACLE_DOWN_QUIET_MINUTES = float(os.getenv("ORACLE_DOWN_QUIET_MINUTES", "150"))
+TSARENA_DOWN_QUIET_MINUTES = float(os.getenv("TSARENA_DOWN_QUIET_MINUTES", "150"))
 
 
 def fly_server_down() -> bool:
@@ -1559,7 +1559,7 @@ def fly_server_down() -> bool:
 
 
 def oracle_server_down() -> bool:
-    """True when the Oracle server does not answer at all (not merely an older coordinator)."""
+    """True when the TSArena server does not answer at all (not merely an older coordinator)."""
     try:
         response = requests.get(f"{COORDINATOR_URL}/", timeout=15)
         return response.status_code >= 500
@@ -1594,19 +1594,19 @@ def my_turn(last_posted: float | None) -> bool:
             return True
         minutes_quiet = float("inf") if last_posted is None else (time.time() - last_posted) / 60
         if oracle_server_down():
-            # Oracle is down: its bot cannot post, so Fly takes over (once the PC has gone quiet too),
+            # TSArena is down: its bot cannot post, so Fly takes over (once the PC has gone quiet too),
             # and Render only when Fly is down as well
-            if BOT_ROLE == "fly" and minutes_quiet >= ORACLE_DOWN_QUIET_MINUTES:
-                log(f"Oracle server unreachable and no Status for {minutes_quiet:.0f} min; the fly bot takes over")
+            if BOT_ROLE == "fly" and minutes_quiet >= TSARENA_DOWN_QUIET_MINUTES:
+                log(f"TSArena server unreachable and no Status for {minutes_quiet:.0f} min; the fly bot takes over")
                 return True
-            if BOT_ROLE == "render" and minutes_quiet >= ORACLE_DOWN_QUIET_MINUTES and fly_server_down():
-                log(f"Oracle and Fly unreachable and no Status for {minutes_quiet:.0f} min; the render bot takes over")
+            if BOT_ROLE == "render" and minutes_quiet >= TSARENA_DOWN_QUIET_MINUTES and fly_server_down():
+                log(f"TSArena and Fly unreachable and no Status for {minutes_quiet:.0f} min; the render bot takes over")
                 return True
-            log(f"Oracle server unreachable; the {BOT_ROLE} bot stands by")
+            log(f"TSArena server unreachable; the {BOT_ROLE} bot stands by")
             return False
-        # Oracle answers but has no coordinator yet: post only after a long quiet spell
+        # TSArena answers but has no coordinator yet: post only after a long quiet spell
         if minutes_quiet < FALLBACK_QUIET_MINUTES:
-            log(f"coordinator not available on Oracle yet; the {BOT_ROLE} bot stands by while Statuses are being posted")
+            log(f"coordinator not available on TSArena yet; the {BOT_ROLE} bot stands by while Statuses are being posted")
             return False
         return True
     beats = reply[1].get("beats") or {}

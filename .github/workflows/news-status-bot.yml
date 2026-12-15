@@ -4,7 +4,7 @@ on:
   schedule:
     # Wakes every 15 minutes: fresh breaking news posts at once, everything else every 2h15m
     - cron: '8,23,38,53 * * * *'
-    # GitHub often skips scheduled runs in forks; the Oracle server also dispatches it (deploy/oracle-news-trigger.sh)
+    # GitHub often skips scheduled runs in forks; the TSArena server also dispatches it (deploy/oracle-news-trigger.sh)
   workflow_dispatch:
     inputs:
       dry_run:
@@ -29,9 +29,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
-      # Posting goes through the Oracle WAHA: it never sleeps, unlike Render's free plan
+      # Posting goes through the TSArena WAHA: it never sleeps, unlike Render's free plan
       WAHA_URL: https://156-233-71-246.sslip.io
-      # Second in the bot order (PC -> Oracle/GitHub -> Fly -> Render): posts only while the PC bot is off
+      # Second in the bot order (PC -> TSArena/GitHub -> Fly -> Render): posts only while the PC bot is off
       BOT_ROLE: oracle
       COORDINATOR_URL: https://hook.156-233-71-246.sslip.io
       WAHA_SESSION: ${{ vars.WAHA_SESSION || 'default' }}
@@ -40,11 +40,11 @@ jobs:
       # Normal stories post once they are 135 minutes old; runs are 15 minutes apart, so allow a wider window
       MAX_RSS_NORMAL_AGE_MINUTES: '30'
       POSTED_URLS_FILE: /tmp/news-state/posted-urls.json
-      # X refuses GitHub's servers; X pages are fetched through the Oracle server
+      # X refuses GitHub's servers; X pages are fetched through the TSArena server
       X_PROXY_URL: https://x.156-233-71-246.sslip.io
       MAX_STORY_AGE_HOURS: ${{ vars.MAX_STORY_AGE_HOURS || '36' }}
       MIN_POST_INTERVAL_MINUTES: ${{ vars.MIN_POST_INTERVAL_MINUTES || '375' }}
-      # Oracle dispatches this workflow every 15 minutes, so only a run with "force" skips the interval
+      # TSArena dispatches this workflow every 15 minutes, so only a run with "force" skips the interval
       IGNORE_POST_INTERVAL: ${{ inputs.force == true }}
       FEEDS_FILE: feeds.txt
       WAHA_API_KEY: ${{ secrets.WAHA_API_KEY }}
@@ -107,7 +107,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 8
     env:
-      # Last in the bot order: posts through Render's WAHA only when the PC, Oracle and Fly bots are all off
+      # Last in the bot order: posts through Render's WAHA only when the PC, TSArena and Fly bots are all off
       WAHA_URL: https://waha-quyx.onrender.com
       BOT_ROLE: render
       COORDINATOR_URL: https://hook.156-233-71-246.sslip.io
@@ -117,11 +117,11 @@ jobs:
       # Normal stories post once they are 135 minutes old; runs are 15 minutes apart, so allow a wider window
       MAX_RSS_NORMAL_AGE_MINUTES: '30'
       POSTED_URLS_FILE: /tmp/news-state/posted-urls.json
-      # X refuses GitHub's servers; X pages are fetched through the Oracle server
+      # X refuses GitHub's servers; X pages are fetched through the TSArena server
       X_PROXY_URL: https://x.156-233-71-246.sslip.io
       MAX_STORY_AGE_HOURS: ${{ vars.MAX_STORY_AGE_HOURS || '36' }}
       MIN_POST_INTERVAL_MINUTES: ${{ vars.MIN_POST_INTERVAL_MINUTES || '375' }}
-      # Oracle dispatches this workflow every 15 minutes, so only a run with "force" skips the interval
+      # TSArena dispatches this workflow every 15 minutes, so only a run with "force" skips the interval
       IGNORE_POST_INTERVAL: ${{ inputs.force == true }}
       FEEDS_FILE: feeds.txt
       WAHA_API_KEY: ${{ secrets.WAHA_API_KEY }}
@@ -130,7 +130,7 @@ jobs:
     steps:
       - name: Is it Render's turn?
         id: turn
-        # Skip everything while the PC, Oracle or Fly bot reported in the last 25 minutes
+        # Skip everything while the PC, TSArena or Fly bot reported in the last 25 minutes
         run: |
           go=true
           beats=$(curl -s -m 20 -H "X-Api-Key: ${WAHA_API_KEY}" "${COORDINATOR_URL}/bot/beats" || true)
@@ -174,7 +174,7 @@ jobs:
 
       - name: Auto-reply to unanswered WhatsApp messages
         if: steps.turn.outputs.go == 'true'
-        # Last in the order (PC -> Oracle -> Fly -> Render): answers chats nobody else answered
+        # Last in the order (PC -> TSArena -> Fly -> Render): answers chats nobody else answered
         env:
           AR_ROLE: render
           AR_LLM_URL: https://generativelanguage.googleapis.com/v1beta/openai/chat/completions

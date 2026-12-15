@@ -19,7 +19,7 @@ else
   echo "[newsbot] not started (NEWS_BOT_ENABLED=${NEWS_BOT_ENABLED:-true}; blocklist set: $([ -n "${WAHA_STATUS_BLOCKLIST:-}" ] && echo yes || echo no))"
 fi
 
-# Automatic replies (auto_reply.py): answers only when the PC and Oracle copies did not
+# Automatic replies (auto_reply.py): answers only when the PC and TSArena copies did not
 if [ "${AUTO_REPLY_ENABLED:-true}" = "true" ]; then
   (
     sleep 60

@@ -32,7 +32,7 @@ swap_size_mb = 512
   WHATSAPP_FILES_FOLDER = "/tmp/media"
   WHATSAPP_FILES_LIFETIME = "180"
   TZ = "Europe/Istanbul"
-  # A Status deleted on the phone is deleted for everyone by the Oracle service
+  # A Status deleted on the phone is deleted for everyone by the TSArena service
   # (deploy/status_revoke_sync.py); WHATSAPP_HOOK_HMAC_KEY is a secret equal to WAHA_API_KEY
   WHATSAPP_HOOK_URL = "https://hook.156-233-71-246.sslip.io/hook"
   WHATSAPP_HOOK_EVENTS = "message.revoked"
@@ -40,12 +40,12 @@ swap_size_mb = 512
   WAHA_STATUS_ENABLED = "true"
   # Auto-reply AI (the key is the Fly secret AR_LLM_KEY, staged by update-waha.yml)
   AR_LLM_URL = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
-  AR_RANK = "0"  # model olcumu PC ve Oracle kopyalarinda; Fly koddaki varsayilan siralamayi kullanir
+  AR_RANK = "0"  # model olcumu PC ve TSArena kopyalarinda; Fly koddaki varsayilan siralamayi kullanir
   NEWS_POLL_SECONDS = "60"
   POSTED_URLS_FILE = "/tmp/news-state/posted-urls.json"
-  # X refuses most cloud servers; X pages are fetched through the Oracle server
+  # X refuses most cloud servers; X pages are fetched through the TSArena server
   X_PROXY_URL = "https://x.156-233-71-246.sslip.io"
-  # Last in the bot order (PC -> Oracle/GitHub -> Fly): posts only while both others are off
+  # Last in the bot order (PC -> TSArena/GitHub -> Fly): posts only while both others are off
   BOT_ROLE = "fly"
   COORDINATOR_URL = "https://hook.156-233-71-246.sslip.io"
 

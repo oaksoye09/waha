@@ -10,8 +10,8 @@
 > - Güncelleme: 8 Aralık 2026 (gece, sonra). Kullanıcının isteğiyle **anında paylaşım geri açıldı**: komik, viral, ilgi gören, tepki çeken haberler ve çok önemli son dakika haberleri (en az 75 puan) sayaçları beklemeden paylaşılır. **İki anında paylaşım arasında en az 2 saat 15 dakika** olur (son anında paylaşımdan sayılır, `PRIORITY_MIN_INTERVAL_MINUTES=135`). Anında paylaşımlar üç sayacı sıfırlamaz. Herhangi iki paylaşım arası en az 30 dakika kuralı sürer.
 > - Güncelleme: 8 Aralık 2026 (gece, en son). Kullanıcının isteğiyle iki anında paylaşım arası **2 saat 15 dakikadan 3 saat 15 dakikaya** çıkarıldı (`PRIORITY_MIN_INTERVAL_MINUTES=195`). Neden: WhatsApp Durumunda çok fazla paylaşım oluyordu.
 > - Güncelleme: 8 Aralık 2026 (gece, en son 2). Kullanıcının isteğiyle **herhangi iki paylaşım arası** (anında paylaşımlar dahil, türü ne olursa olsun) **30 dakikadan 3 saat 15 dakikaya** çıkarıldı (`ANY_POST_MIN_GAP_MINUTES=195`). Böylece Durumda en fazla 3 saat 15 dakikada bir paylaşım olur.
-> - Bu yazı dört botun hepsinde geçerlidir ve her birinde bir kopyası bulunur: PC bot klasörü, GitHub `core` (Oracle ve Render botları buradan çalışır), Fly.io imajı (`/opt/newsbot/`), Oracle sunucusu (`/opt/waha/`).
-> - Geçerli olduğu yerler: PC (Docker + WAHA), Oracle Cloud, Fly.io, Render. Değişiklikler dördüne birden uygulanır.
+> - Bu yazı dört botun hepsinde geçerlidir ve her birinde bir kopyası bulunur: PC bot klasörü, GitHub `core` (TSArena ve Render botları buradan çalışır), Fly.io imajı (`/opt/newsbot/`), TSArena sunucusu (`/opt/waha/`).
+> - Geçerli olduğu yerler: PC (Docker + WAHA), TSArena, Fly.io, Render. Değişiklikler dördüne birden uygulanır.
 
 ---
 
@@ -655,7 +655,7 @@ Sistemin yayın altyapısı tek bir bilgisayara bağlı kalmamalıdır. Dört ay
 Yayın önceliği:
 
 1. Windows 11 bilgisayar + Docker + WAHA (GOWS).
-2. Oracle Cloud.
+2. TSArena.
 3. Fly.io.
 4. Render.
 
@@ -675,13 +675,13 @@ Yerel sistemin kontrolleri:
 
 Sadece Docker'ın açık olması yeterli değildir. Gerçek gönderim yeteneği doğrulanmalıdır.
 
-### İkinci kademe: Oracle Cloud
+### İkinci kademe: TSArena
 
-Yerel bilgisayar kapalıysa, Docker çalışmıyorsa veya WAHA gönderim yapamıyorsa Oracle Cloud otomatik devreye girsin. Oracle Cloud'un kendi servisleri, WAHA bağlantısı ve WhatsApp oturumu çalışır durumda olmalıdır.
+Yerel bilgisayar kapalıysa, Docker çalışmıyorsa veya WAHA gönderim yapamıyorsa TSArena otomatik devreye girsin. TSArena'un kendi servisleri, WAHA bağlantısı ve WhatsApp oturumu çalışır durumda olmalıdır.
 
 ### Üçüncü kademe: Fly.io
 
-Oracle Cloud çalışmıyorsa veya WhatsApp paylaşımını gerçekleştiremiyorsa Fly.io devreye girsin.
+TSArena çalışmıyorsa veya WhatsApp paylaşımını gerçekleştiremiyorsa Fly.io devreye girsin.
 
 ### Dördüncü kademe: Render
 
@@ -742,7 +742,7 @@ Güncelleme kapsamı:
 - Docker imajları.
 - WAHA.
 - GOWS.
-- Oracle Cloud servisleri.
+- TSArena servisleri.
 - Fly.io servisleri.
 - Render servisleri.
 - Uygulama kodları.
@@ -788,7 +788,7 @@ Her güncellemeden sonra aşağıdaki testleri gerçekleştir:
 - Mükerrer kontrolü çalışıyor mu?
 - 15 dakikalık kontrol zamanlayıcısı aktif mi?
 - 4 saat 15 dakikalık yayın zamanlayıcısı aktif mi?
-- Oracle, Fly.io ve Render yedekleri erişilebilir mi?
+- TSArena, Fly.io ve Render yedekleri erişilebilir mi?
 - Otomatik geçiş mekanizması çalışıyor mu?
 - WhatsApp gönderimi gerçekleştirilebiliyor mu?
 
@@ -897,7 +897,7 @@ Sistem düzenli olarak aşağıdaki bilgileri raporlamalıdır.
 - Windows 11: Açık / Kapalı / Erişilemiyor.
 - Docker: Çalışıyor / Çalışmıyor.
 - WAHA GOWS: Bağlı / Bağlantı Yok.
-- Oracle Cloud: Sağlıklı / Hatalı.
+- TSArena: Sağlıklı / Hatalı.
 - Fly.io: Sağlıklı / Hatalı.
 - Render: Sağlıklı / Hatalı.
 - Aktif yayıncı platform.
@@ -959,7 +959,7 @@ Kurulum sürecinde:
 - Mevcut verileri ve ayarları yedekle.
 - Eksik bileşenleri tespit et.
 - Her bileşeni sırayla kur ve test et.
-- Oracle Cloud, Fly.io ve Render hesapları ile gerekli erişimlerin mevcut olup olmadığını kontrol et.
+- TSArena, Fly.io ve Render hesapları ile gerekli erişimlerin mevcut olup olmadığını kontrol et.
 - Eksik API anahtarı, oturum veya bağlantı bilgilerini kullanıcıdan iste.
 - Kullanıcıdan gerekli izinleri almadan dış sistemlerde işlem yapma.
 - Her aşamada gerçek test sonucu göster.
@@ -970,7 +970,7 @@ Kurulum sürecinde:
 - Güncelleme ve geri alma mekanizmasını test et.
 - WhatsApp'a gönderim yapıldığını gerçek sonuçla doğrula.
 
-Önce yerel Windows + Docker + WAHA sistemini çalışır hâle getir. Ardından Oracle Cloud, Fly.io ve Render yedeklerini sırayla yapılandır.
+Önce yerel Windows + Docker + WAHA sistemini çalışır hâle getir. Ardından TSArena, Fly.io ve Render yedeklerini sırayla yapılandır.
 
 Bütün sistemler hazır olmadan kesintisiz çalışma garantisi verme.
 
@@ -998,7 +998,7 @@ Bütün sistemler hazır olmadan kesintisiz çalışma garantisi verme.
 20. Aynı haber ikinci kez yayımlanmaz.
 21. Siyasi haberler de diğer haberler gibi paylaşılabilir.
 22. Windows + Docker + WAHA birinci yayın merkezidir.
-23. Oracle Cloud ikinci yayın merkezidir.
+23. TSArena ikinci yayın merkezidir.
 24. Fly.io üçüncü yayın merkezidir.
 25. Render dördüncü yayın merkezidir.
 26. Yayıncı sistemler arasında otomatik geçiş yapılır.
@@ -1023,7 +1023,7 @@ Bu haber merkezi:
 - Video içeriklerini 90 saniyeyi aşmayacak şekilde bölmeli.
 - Mükerrer paylaşımı engellemeli.
 - Bilgisayar açıkken yerel Docker + WAHA sistemini kullanmalı.
-- Bilgisayar kapalı veya WAHA başarısız olduğunda sırasıyla Oracle Cloud, Fly.io ve Render'a geçmeli.
+- Bilgisayar kapalı veya WAHA başarısız olduğunda sırasıyla TSArena, Fly.io ve Render'a geçmeli.
 - Bütün sistemlerini düzenli güncellemeli.
 - Güncelleme sonrasında testlerini tamamlayıp çalışmaya devam etmeli.
 - Hata durumunda yedek sistemden devam etmeli.
@@ -1042,7 +1042,7 @@ Bu yazıda olup botta henüz bulunmayanlar (yapılınca buradan silinir):
 - Günlük haber bülteni (Bölüm 16).
 - Sistem durum raporu (Bölüm 17).
 - RSS kaynak sağlık durumlarının kalıcı kaydı ve otomatik devre dışı bırakma (Bölüm 5). Şu an hatalı kaynak o taramada atlanıyor.
-- Dört platform için tek merkezi veritabanı (Bölüm 13). Şu an mükerrer kontrolü WhatsApp Durum geçmişi ve her botun kendi kaydıyla yapılıyor; koordinasyon Oracle'daki koordinatörle sağlanıyor.
+- Dört platform için tek merkezi veritabanı (Bölüm 13). Şu an mükerrer kontrolü WhatsApp Durum geçmişi ve her botun kendi kaydıyla yapılıyor; koordinasyon TSArena'daki koordinatörle sağlanıyor.
 - Otomatik bileşen güncellemesi ve güncelleme sonrası testler (Bölüm 14). Şu an PC'de günlük Docker/WAHA güncelleme görevi var.
 
 ## ÖZEL GÜN KUTLAMALARI (kullanıcı isteği, 10.12.2026; güncelleme 13.12.2026)

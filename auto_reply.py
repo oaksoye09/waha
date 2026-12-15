@@ -623,6 +623,12 @@ def agent_reply(history, name=None, n=""):
     try:
         with urllib.request.urlopen(urllib.request.Request(url, body, headers), timeout=AGENT_TIMEOUT) as r:
             out = json.load(r)["choices"][0]["message"]["content"].strip()
+        # Kullanici 2026-12-15: ajanin hata mesaji ("rejected your API key", "HTTP 401"...) kisiye gitmesin.
+        if _re.search(r"rejected your API key|Provider said|HTTP \d{3}|hermes setup|Settings \u2192 Providers|"
+                      r"rate.?limit|quota|Too Many Requests|Unauthorized|model can.t be reached|Traceback|"
+                      r"^error[:\s]", out, _re.I | _re.M):
+            log(f"ajan hata metni dondurdu, gonderilmedi ({model}): {out[:80]!r}")
+            return None
         log(f"ajan cevap yazdi ({model}, {time.time() - t0:.0f} sn)")
         return clean_text(out) or None
     except Exception as e:

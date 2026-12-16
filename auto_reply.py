@@ -986,6 +986,10 @@ def wa_event(ev):
 class Hook(BaseHTTPRequestHandler):
     def do_POST(self):
         raw = self.rfile.read(int(self.headers.get("Content-Length") or 0))
+        if self.path == "/kendime":  # bekci/doktor uyarisi -> Telegram Kayitli Mesajlar (sadece kendine)
+            ok = tg_kendime((json.loads(raw or b"{}").get("text") or "").strip())
+            self.send_response(200 if ok else 503); self.end_headers()
+            self.wfile.write(b"tamam" if ok else b"telegram hazir degil"); return
         self.send_response(200); self.end_headers(); self.wfile.write(b"ok")
         try:
             wa_event(json.loads(raw))
@@ -1074,6 +1078,23 @@ def poll_once():
 
 
 # ---------------- Telegram (kisisel hesap, sadece oturum dosyasi olan kopyada) ----------------
+TG = {}
+
+
+def tg_kendime(text):
+    """Bekci/doktor uyarisini kullanicinin kendi Telegram'ina (Kayitli Mesajlar) gonderir."""
+    c, lp = TG.get("client"), TG.get("loop")
+    if not text or c is None or lp is None:
+        return False
+    import asyncio
+    try:
+        asyncio.run_coroutine_threadsafe(c.send_message("me", text[:4000]), lp).result(30)
+        return True
+    except Exception as e:
+        log(f"Telegram uyarisi gonderilemedi: {str(e)[:80]}")
+        return False
+
+
 def telegram_loop():
     sess = os.path.join(DATA, "tg.session")
     if not os.path.exists(sess):
@@ -1139,7 +1160,11 @@ def telegram_loop():
         if not await client.is_user_authorized():
             log("Telegram oturumu gecersiz"); return
         log("Telegram hazir")
-        await client.run_until_disconnected()
+        TG.update(client=client, loop=loop)
+        try:
+            await client.run_until_disconnected()
+        finally:
+            TG.clear()
 
     while True:
         try:

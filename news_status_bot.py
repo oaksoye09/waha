@@ -378,11 +378,12 @@ KIND_LABEL = {"x_video": "X video", "breaking": "breaking RSS", "other": "other 
 # Rule book section 8: 100-point importance score. Instant posts need a high score,
 # regular posts at least a medium one; stories below are not posted at all.
 INSTANT_MIN_SCORE = int(os.getenv("INSTANT_MIN_SCORE", "75"))
-# User 2026-12-16: funny / laughing-emoji stories (😂🤣😁 ...) go out at once, past every other timer;
-# two such posts stay FUNNY_MIN_INTERVAL_MINUTES apart and they never reset the other timers.
+# User 2026-12-16: funny / laughing-emoji stories (😂🤣😁 ...) are the FIRST priority, then viral/reaction
+# stories. They share the instant lane: any two instant posts (funny or viral) stay
+# FUNNY_MIN_INTERVAL_MINUTES (3h15m) apart; funny ones skip the other timers; none reset the other timers.
 FUNNY_IMMEDIATE = os.getenv("FUNNY_IMMEDIATE", "true").lower() == "true"
 FUNNY_MIN_SCORE = int(os.getenv("FUNNY_MIN_SCORE", "60"))
-os.environ.setdefault("FUNNY_MIN_INTERVAL_MINUTES", "30")
+os.environ.setdefault("FUNNY_MIN_INTERVAL_MINUTES", "195")
 
 
 def is_funny_story(story: Story) -> bool:
@@ -2625,7 +2626,7 @@ def main_once(args: argparse.Namespace) -> int:
     # Any two posts stay ANY_POST_MIN_GAP_MINUTES apart; other RSS also keeps
     # NORMAL_AFTER_ANY_POST_MINUTES (2h15m) after any post.
     funny_now = []
-    if FUNNY_IMMEDIATE and not too_soon(last_funny_post(state_path), "FUNNY_MIN_INTERVAL_MINUTES"):
+    if FUNNY_IMMEDIATE and not too_soon(last_instant_post(state_path), "FUNNY_MIN_INTERVAL_MINUTES"):
         funny_now = [story for story in novel if is_funny_story(story) and score_of(story) >= FUNNY_MIN_SCORE]
         funny_now.sort(key=lambda item: (bool(item.video_url), score_of(item), item.score), reverse=True)
     gap_blocked = too_soon(last_posted, "ANY_POST_MIN_GAP_MINUTES")
@@ -2635,7 +2636,7 @@ def main_once(args: argparse.Namespace) -> int:
     # news skip the kind timers, need score >= INSTANT_MIN_SCORE, stay PRIORITY_MIN_INTERVAL_MINUTES
     # (3h15m) after the last instant post, and do not reset the kind timers.
     instant = []
-    if not gap_blocked and not too_soon(last_instant_post(state_path), "PRIORITY_MIN_INTERVAL_MINUTES"):
+    if not funny_now and not gap_blocked and not too_soon(last_instant_post(state_path), "PRIORITY_MIN_INTERVAL_MINUTES"):
         instant = [story for story in novel
                    if story not in funny_now and (is_instant_social(story) or (EMERGENCY_IMMEDIATE and is_breaking(story)))
                    and score_of(story) >= INSTANT_MIN_SCORE]

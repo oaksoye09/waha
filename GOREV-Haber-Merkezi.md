@@ -1076,3 +1076,6 @@ Taze saldırı haberleri (silahlı, bıçaklı, pompalı tüfekli saldırı, ter
 ## AYNI SUÇ HABERİNİN TEKRARI (kullanıcı isteği, 14 Aralık 2026)
 
 Aynı suç/saldırı olayı başka bir siteden farklı kelimelerle gelirse son 24 saatte paylaşılmışsa tekrar paylaşılmaz. Kontrol yalnız suç ve saldırı başlıklarında yapılır: kelimelerin ilk 4 harfi karşılaştırılır, genel kelimeler (İsrail, Gazze, saldırı, şehit, büyük şehir adları gibi) sayılmaz, ortak bir yer veya kişi adı (ör. Kağıthane) güçlü kanıt sayılır. Örnek: "Borcunu isteyen kişi silahla vuruldu" ile "Borcunu istedi, silahla vuruldu!" aynı haberdir.
+
+## KOMİK / GÜLEN EMOJİLİ HABERLER HEMEN (kullanıcı, 2026-12-16)
+Başlığında veya metninde gülen emoji (😂🤣😁😅😆😄 vb.) ya da komik kelimeler (komik, güldüren, kahkaha, mizah…) olan haberler HEMEN paylaşılır: 4s15dk, 3s15dk ve diğer zamanlayıcılara takılmaz. İki komik paylaşım arası en az 30 dk (FUNNY_MIN_INTERVAL_MINUTES). Önem puanı en az 60 (FUNNY_MIN_SCORE). Video olanlar önce. Bu paylaşımlar diğer zamanlayıcıları sıfırlamaz. Kapatmak: FUNNY_IMMEDIATE=false.

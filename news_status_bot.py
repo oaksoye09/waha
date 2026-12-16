@@ -378,6 +378,16 @@ KIND_LABEL = {"x_video": "X video", "breaking": "breaking RSS", "other": "other 
 # Rule book section 8: 100-point importance score. Instant posts need a high score,
 # regular posts at least a medium one; stories below are not posted at all.
 INSTANT_MIN_SCORE = int(os.getenv("INSTANT_MIN_SCORE", "75"))
+# User 2026-12-16: funny / laughing-emoji stories (😂🤣😁 ...) go out at once, past every other timer;
+# two such posts stay FUNNY_MIN_INTERVAL_MINUTES apart and they never reset the other timers.
+FUNNY_IMMEDIATE = os.getenv("FUNNY_IMMEDIATE", "true").lower() == "true"
+FUNNY_MIN_SCORE = int(os.getenv("FUNNY_MIN_SCORE", "60"))
+os.environ.setdefault("FUNNY_MIN_INTERVAL_MINUTES", "30")
+
+
+def is_funny_story(story: Story) -> bool:
+    text = _text_of(story)
+    return any(_contains_news_term(text, word) for word in FUNNY_WORDS) or any(char in FUNNY_EMOJIS for char in text)
 NORMAL_MIN_SCORE = int(os.getenv("NORMAL_MIN_SCORE", "60"))
 
 
@@ -1392,7 +1402,8 @@ def save_story_record(path: str, story: Story, instant: bool = False) -> None:
     now = dt.datetime.now(dt.timezone.utc).isoformat()
     records[canonical_url(story.link)] = {"timestamp": now, "posted_at": now, "fingerprint": story_fingerprint(story), "title": story.title,
                                           # Posted outside the 4h15m schedule (instant); such posts do not reset it
-                                          "breaking": instant,
+                                          "breaking": bool(instant),
+                                          "funny": instant == "funny",
                                           # Which of the user's three timers this post counts for
                                           "kind": story_kind(story)}
     _write_state(path, records)
@@ -1418,6 +1429,19 @@ def last_instant_post(path: str) -> float | None:
     stamps = []
     for record in _read_state(path).values():
         if not record.get("breaking"):
+            continue
+        try:
+            stamps.append(dt.datetime.fromisoformat(record["posted_at"]).timestamp())
+        except (KeyError, TypeError, ValueError):
+            continue
+    return max(stamps) if stamps else None
+
+
+def last_funny_post(path: str) -> float | None:
+    """Newest funny/laughing-emoji instant post from this bot's records."""
+    stamps = []
+    for record in _read_state(path).values():
+        if not record.get("funny"):
             continue
         try:
             stamps.append(dt.datetime.fromisoformat(record["posted_at"]).timestamp())
@@ -2600,30 +2624,37 @@ def main_once(args: argparse.Namespace) -> int:
     # post of the same kind: X videos 4h15m, breaking RSS 5h15m, other RSS 6h15m.
     # Any two posts stay ANY_POST_MIN_GAP_MINUTES apart; other RSS also keeps
     # NORMAL_AFTER_ANY_POST_MINUTES (2h15m) after any post.
-    if too_soon(last_posted, "ANY_POST_MIN_GAP_MINUTES"):
+    funny_now = []
+    if FUNNY_IMMEDIATE and not too_soon(last_funny_post(state_path), "FUNNY_MIN_INTERVAL_MINUTES"):
+        funny_now = [story for story in novel if is_funny_story(story) and score_of(story) >= FUNNY_MIN_SCORE]
+        funny_now.sort(key=lambda item: (bool(item.video_url), score_of(item), item.score), reverse=True)
+    gap_blocked = too_soon(last_posted, "ANY_POST_MIN_GAP_MINUTES")
+    if gap_blocked and not funny_now:
         return 0
     # Instant posts (user, 2026-12-08 night): funny/viral/reaction stories and very important breaking
     # news skip the kind timers, need score >= INSTANT_MIN_SCORE, stay PRIORITY_MIN_INTERVAL_MINUTES
     # (3h15m) after the last instant post, and do not reset the kind timers.
     instant = []
-    if not too_soon(last_instant_post(state_path), "PRIORITY_MIN_INTERVAL_MINUTES"):
+    if not gap_blocked and not too_soon(last_instant_post(state_path), "PRIORITY_MIN_INTERVAL_MINUTES"):
         instant = [story for story in novel
-                   if (is_instant_social(story) or (EMERGENCY_IMMEDIATE and is_breaking(story)))
+                   if story not in funny_now and (is_instant_social(story) or (EMERGENCY_IMMEDIATE and is_breaking(story)))
                    and score_of(story) >= INSTANT_MIN_SCORE]
         instant.sort(key=lambda item: (bool(item.video_url), score_of(item), item.score), reverse=True)
     due_kinds = set()
     for kind, env_name in KIND_INTERVAL_ENV.items():
+        if gap_blocked:
+            break
         if too_soon(last_post_of_kind(state_path, kind), env_name):
             continue
         if kind == "other" and too_soon(last_posted, "NORMAL_AFTER_ANY_POST_MINUTES"):
             continue
         due_kinds.add(kind)
-    if not due_kinds and not instant:
+    if not due_kinds and not instant and not funny_now:
         return 0
     by_kind: dict[str, list[Story]] = {kind: [] for kind in KIND_INTERVAL_ENV}
     for story in novel:
         kind = story_kind(story)
-        if story not in instant and kind in due_kinds and score_of(story) >= NORMAL_MIN_SCORE and not (kind == "other" and normal_story_too_young(story)):
+        if story not in instant and story not in funny_now and kind in due_kinds and score_of(story) >= NORMAL_MIN_SCORE and not (kind == "other" and normal_story_too_young(story)):
             by_kind[kind].append(story)
     for kind in by_kind:
         by_kind[kind].sort(key=lambda item: (bool(item.video_url), score_of(item), item.score), reverse=True)
@@ -2631,10 +2662,10 @@ def main_once(args: argparse.Namespace) -> int:
     priority = by_kind["x_video"]
     breaking = by_kind["breaking"]
     normal = by_kind["other"]
-    if not instant and not priority and not breaking and not normal:
+    if not funny_now and not instant and not priority and not breaking and not normal:
         log(f"due: {', '.join(KIND_LABEL[k] for k in sorted(due_kinds))}; no story reaches the importance score {NORMAL_MIN_SCORE}; waiting for new content")
         return 0
-    for label, group in (("instant", instant[:3]), ("X video", priority[:3]), ("breaking RSS", breaking[:3]), ("other RSS", normal[:3])):
+    for label, group in (("funny", funny_now[:3]), ("instant", instant[:3]), ("X video", priority[:3]), ("breaking RSS", breaking[:3]), ("other RSS", normal[:3])):
         for item in group:
             log(f"candidate {label}: score={score_of(item)}/100; video={'yes' if item.video_url else 'no'}; source={item.source}")
     try:
@@ -2651,6 +2682,9 @@ def main_once(args: argparse.Namespace) -> int:
     # once the interval (2h15m) is over. Regular stories need media, so the
     # next best few are tried as well.
     batches = []
+    if funny_now:
+        log(f"{len(funny_now)} funny/laughing-emoji stories; posting at once")
+        batches.append((funny_now[:5], "funny"))
     if instant:
         log(f"{len(instant)} instant stories (funny/viral/reaction or very important); posting without waiting for the timers")
         batches.append((instant[:5], True))

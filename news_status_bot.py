@@ -550,7 +550,9 @@ def _x_json_unescape(value: str) -> str:
 
 
 def is_gusholder_roundup(text: str) -> bool:
-    normalized = unicodedata.normalize("NFKC", text).casefold()
+    # Turkish capital İ casefolds to "i" + U+0307 (combining dot), so "ÖNEMLİ" never matched
+    # "önemli" and gusholder's daily roundups slipped through (2026-12-17). Drop the dot.
+    normalized = unicodedata.normalize("NFKC", text).casefold().replace("\u0307", "")
     handle = urlparse(os.getenv("ROUNDUP_SOURCE_URL", "https://x.com/gusholderhaber")).path.strip("/").casefold()
     if handle and handle in {"gusholderhaber", "gusholder"}:
         roundup_markers = ("günün en önemli gelişmeleri", "türkiye gündemi", "gundem ozeti", "gündem özeti")
@@ -1906,8 +1908,18 @@ def video_part_captions(story: Story, details: str, cities: list[str], total: in
     while rest and len(captions) < total:
         if len(rest) <= VIDEO_CAPTION_LIMIT or len(captions) == total - 1:
             if len(rest) > VIDEO_CAPTION_LIMIT:  # last part and still too long: keep the source line
-                keep = VIDEO_CAPTION_LIMIT - len(footer) - 3
-                rest = rest[:max(0, keep)].rstrip() + "…\n\n" + footer
+                # User (2026-12-17): never stop mid-word ("Veysi Ç…"); end at the last whole
+                # sentence or "—" item that fits, then the source line.
+                keep = max(0, VIDEO_CAPTION_LIMIT - len(footer) - 2)
+                body = rest[: len(rest) - len(footer)].rstrip()
+                window = body[:keep]
+                ends = [m.end() for m in re.finditer(r"[.!?](?=\s)|\n| (?=[—•] )", window)]
+                cut = max(ends, default=0)
+                if cut < keep // 3:
+                    cut = window.rfind(" ")
+                    if cut <= 0:
+                        cut = keep
+                rest = window[:cut].rstrip(" —•") + "\n\n" + footer
             captions.append(rest)
             rest = ""
             break

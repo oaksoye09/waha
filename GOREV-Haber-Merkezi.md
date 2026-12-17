@@ -560,6 +560,7 @@ Kurallar:
 - Son parça yayımlandıktan sonra normal yayın aralığını yeniden başlat.
 - **Güncel uygulama:** En fazla 5 parça (7,5 dakika) bölünür. Daha uzun videolar yarım kalmasın diye hiç paylaşılmaz.
 - **Parça yazıları (kullanıcı, 2026-12-14):** Yazının tamamı (kaynak ve bağlantı dahil) 1. videonun altına sığıyorsa hepsi 1. videonun altına yazılır, 2. videonun altına hiçbir şey yazılmaz. Yazı uzunsa ve 1. videonun altına sığmıyorsa, sığmayan kısım 2. videonun altına (gerekirse sonrakilere) yazılır. Aynı yazı iki videoya tekrar yazılmaz.
+- **Sığmayan yazı (kullanıcı, 2026-12-17):** Video tek parçaysa ve yazı sığmıyorsa yazı kelimenin ortasında kesilmez ("Veysi Ç…" gibi); sığan son tam cümlede ya da "—" ile ayrılmış son tam maddede biter, ardından kaynak satırı gelir. gusholderhaber'in "Günün en önemli gelişmeleri / gündem özeti" toplu paylaşımları hiç paylaşılmaz (büyük İ harfi yüzünden bu filtre çalışmıyordu, düzeltildi).
 
 ## 11. ZAMANLAYICILAR
 

@@ -31,13 +31,14 @@ PRIVATE = ("@c.us", "@s.whatsapp.net", "@lid")
 HERMES_HEADER = "☤"
 # Claw kopyasi (kullanici 2026-12-13: "Hermes 5 dk, Claw 8 saat"): hic cevap gitmemisse 8 saat sonra en son sira
 CLAW_PREFIX = "🦞 "
+ESKI_ONEKLER = ("🤖",)  # 2026-12-17 Hermes oneki 🤖 -> 🪽; eski cevaplar da bot cevabi sayilsin
 
 
 def bot_prefix():
     return E.get("AR_PREFIX") or (CFG.get("prefix") or "")  # Hermes'in WhatsApp baglantisi her mesajin basina bunu koyar
 
 CFG = {"enabled": E.get("AR_ENABLED_DEFAULT", "true") == "true", "mode": "ai", "text": DEFAULT_TEXT,
-       "cooldown_hours": 12, "prefix": "🤖 ", "owner": "Olcay", "daily_max_per_chat": 10, "use_names": True, "web_search": True,
+       "cooldown_hours": 12, "prefix": "🪽 ", "owner": "Olcay", "daily_max_per_chat": 10, "use_names": True, "web_search": True,
        # refresh_config yalniz burada adi gecen ayarlari okur: yeni ayar eklerken buraya da ekle
        "reply_after_minutes": 120, "skip_if_read": True}
 STATE = {"fetched": 0.0}
@@ -86,6 +87,7 @@ def is_bot_text(text):
     t = (text or "").strip()
     prefix = (CFG.get("prefix") or "").strip()
     return bool(t) and ((prefix and t.startswith(prefix)) or t.startswith(HERMES_HEADER) or t.startswith(CLAW_PREFIX.strip())
+                        or t.startswith(ESKI_ONEKLER)
                         or t == (CFG.get("text") or DEFAULT_TEXT).strip())
 
 
@@ -691,7 +693,7 @@ def history_of(msgs):
     for m in sorted(msgs, key=lambda m: float(m.get("timestamp") or 0)):
         text = (m.get("body") or "").strip() or ("[medya veya sesli mesaj]" if m.get("hasMedia") else "")
         if m.get("fromMe"):
-            for p in ((CFG.get("prefix") or "").strip(), CLAW_PREFIX.strip()):
+            for p in ((CFG.get("prefix") or "").strip(), CLAW_PREFIX.strip()) + ESKI_ONEKLER:
                 if p and text.startswith(p):
                     text = text[len(p):].strip()
         out.append(("me" if m.get("fromMe") else "them", text))

@@ -31,14 +31,14 @@ PRIVATE = ("@c.us", "@s.whatsapp.net", "@lid")
 HERMES_HEADER = "☤"
 # Claw kopyasi (kullanici 2026-12-13: "Hermes 5 dk, Claw 8 saat"): hic cevap gitmemisse 8 saat sonra en son sira
 CLAW_PREFIX = "🦞 "
-ESKI_ONEKLER = ("🤖",)  # 2026-12-17 Hermes oneki 🤖 -> 🪽; eski cevaplar da bot cevabi sayilsin
+ESKI_ONEKLER = ("🤖", "🪽")  # 2026-12-17 kisa sure kullanilan 🪽 oneki de bot cevabi sayilsin
 
 
 def bot_prefix():
     return E.get("AR_PREFIX") or (CFG.get("prefix") or "")  # Hermes'in WhatsApp baglantisi her mesajin basina bunu koyar
 
 CFG = {"enabled": E.get("AR_ENABLED_DEFAULT", "true") == "true", "mode": "ai", "text": DEFAULT_TEXT,
-       "cooldown_hours": 12, "prefix": "🪽 ", "owner": "Olcay", "daily_max_per_chat": 10, "use_names": True, "web_search": True,
+       "cooldown_hours": 12, "prefix": "🤖 ", "owner": "Olcay", "daily_max_per_chat": 10, "use_names": True, "web_search": True,
        # refresh_config yalniz burada adi gecen ayarlari okur: yeni ayar eklerken buraya da ekle
        "reply_after_minutes": 120, "skip_if_read": True}
 STATE = {"fetched": 0.0}

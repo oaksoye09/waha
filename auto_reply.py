@@ -59,7 +59,7 @@ def _rastgele(p):
     secim = random.choice([x for x in havuz if x not in _SON_SIMGELER] or havuz)
     _SON_SIMGELER.append(secim)
     del _SON_SIMGELER[:-20]
-    return secim + " "
+    return secim + (" Claw: " if havuz is CLAW_SIMGELER else " Hermes: ")  # kullanici: adi da yazsin
 
 
 def bot_prefix():
@@ -724,6 +724,9 @@ def history_of(msgs):
             for p in ((CFG.get("prefix") or "").strip(), CLAW_PREFIX.strip()) + TUM_ONEKLER:
                 if p and text.startswith(p):
                     text = text[len(p):].strip()
+            for ad in ("Hermes:", "Claw:"):
+                if text.startswith(ad):
+                    text = text[len(ad):].strip()
         out.append(("me" if m.get("fromMe") else "them", text))
     return out
 

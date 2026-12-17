@@ -32,15 +32,35 @@ HERMES_HEADER = "☤"
 # Claw kopyasi (kullanici 2026-12-13: "Hermes 5 dk, Claw 8 saat"): hic cevap gitmemisse 8 saat sonra en son sira
 CLAW_PREFIX = "🦞 "
 ESKI_ONEKLER = ("🤖", "🪽", "🔴")  # 2026-12-17 Hermes oneki 🔴; eski 🤖/🪽 cevaplar da bot cevabi sayilsin
+# Kullanici 2026-12-17: "simgeler devamli degissin ikisinin de". auto-reply.json random_icons true ise her cevapta
+# kendi grubundan rastgele simge; gruplar ayri tutulur ki kimin cevap verdigi (sohbet sahipligi) anlasilsin.
+HERMES_SIMGELER = ("🔴", "🔥", "🌹", "🍒", "🍓", "🌺", "🎈", "🍎")
+CLAW_SIMGELER = ("🦞", "🦀", "🦂", "🐙", "🦑", "🐠", "🐚", "🦈")
+TUM_ONEKLER = ESKI_ONEKLER + HERMES_SIMGELER + CLAW_SIMGELER
+
+
+def _sabit_onek():
+    return E.get("AR_PREFIX") or (CFG.get("prefix") or "")  # Hermes'in WhatsApp baglantisi her mesajin basina bunu koyar
+
+
+def _claw_onek(p):
+    return (p or "").strip().startswith(CLAW_SIMGELER)
+
+
+def _rastgele(p):
+    if not CFG.get("random_icons"):
+        return p
+    import random
+    return random.choice(CLAW_SIMGELER if _claw_onek(p) else HERMES_SIMGELER) + " "
 
 
 def bot_prefix():
-    return E.get("AR_PREFIX") or (CFG.get("prefix") or "")  # Hermes'in WhatsApp baglantisi her mesajin basina bunu koyar
+    return _rastgele(_sabit_onek())
 
 CFG = {"enabled": E.get("AR_ENABLED_DEFAULT", "true") == "true", "mode": "ai", "text": DEFAULT_TEXT,
        "cooldown_hours": 12, "prefix": "🔴 ", "owner": "Olcay", "daily_max_per_chat": 10, "use_names": True, "web_search": True,
        # refresh_config yalniz burada adi gecen ayarlari okur: yeni ayar eklerken buraya da ekle
-       "reply_after_minutes": 120, "skip_if_read": True}
+       "reply_after_minutes": 120, "skip_if_read": True, "random_icons": False}
 STATE = {"fetched": 0.0}
 
 
@@ -87,7 +107,7 @@ def is_bot_text(text):
     t = (text or "").strip()
     prefix = (CFG.get("prefix") or "").strip()
     return bool(t) and ((prefix and t.startswith(prefix)) or t.startswith(HERMES_HEADER) or t.startswith(CLAW_PREFIX.strip())
-                        or t.startswith(ESKI_ONEKLER)
+                        or t.startswith(TUM_ONEKLER)
                         or t == (CFG.get("text") or DEFAULT_TEXT).strip())
 
 
@@ -645,7 +665,7 @@ def agent_chain(history, name=None):
         return bot_prefix() + t
     t = agent_reply(history, name, "2")
     if t:
-        return E.get("AR_AGENT2_PREFIX", CLAW_PREFIX) + t
+        return _rastgele(E.get("AR_AGENT2_PREFIX", CLAW_PREFIX)) + t
     return None
 
 
@@ -693,7 +713,7 @@ def history_of(msgs):
     for m in sorted(msgs, key=lambda m: float(m.get("timestamp") or 0)):
         text = (m.get("body") or "").strip() or ("[medya veya sesli mesaj]" if m.get("hasMedia") else "")
         if m.get("fromMe"):
-            for p in ((CFG.get("prefix") or "").strip(), CLAW_PREFIX.strip()) + ESKI_ONEKLER:
+            for p in ((CFG.get("prefix") or "").strip(), CLAW_PREFIX.strip()) + TUM_ONEKLER:
                 if p and text.startswith(p):
                     text = text[len(p):].strip()
         out.append(("me" if m.get("fromMe") else "them", text))
@@ -775,7 +795,7 @@ SAHIP_SURE = float(E.get("AR_SAHIP_DK", "30")) * 60
 
 
 def benim_ajan():
-    return "claw" if ROLE == "claw" or (E.get("AR_PREFIX") or "").strip() == CLAW_PREFIX.strip() else "hermes"
+    return "claw" if ROLE == "claw" or _claw_onek(E.get("AR_PREFIX")) else "hermes"
 
 
 def sohbet_sahibi(msgs):
@@ -786,7 +806,7 @@ def sohbet_sahibi(msgs):
         if now - float(m.get("timestamp") or 0) > SAHIP_SURE:
             return None
         b = (m.get("body") or "").strip()
-        if b.startswith(CLAW_PREFIX.strip()):
+        if b.startswith(CLAW_SIMGELER):
             return "claw"
         if is_bot_text(b):
             return "hermes"

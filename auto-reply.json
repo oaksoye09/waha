@@ -2,7 +2,7 @@
     "enabled":  true,
     "mode":  "ai",
     "text":  "Şu an çevrimdışıyım, daha sonra size ulaşacağım.",
-    "prefix":  "🤖 ",
+    "prefix":  "🪽 ",
     "owner":  "Olcay",
     "cooldown_hours":  0.0833,
     "daily_max_per_chat":  10,

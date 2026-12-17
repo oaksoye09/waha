@@ -755,10 +755,14 @@ def owner_read(msgs):
 def owner_wrote_recently(msgs):
     """Son 12 saatte senin yazdigin mesaj var mi (sabit metin modunda bizim cevap da sayilir)."""
     now = time.time()
+    son_gelen = max([float(m.get("timestamp") or 0) for m in msgs if not m.get("fromMe")] or [0])
     for m in msgs:
-        if m.get("fromMe") and now - float(m.get("timestamp") or 0) < cooldown():
-            if not ai_mode() or not is_bot_text(m.get("body")):
-                return True
+        if not m.get("fromMe") or (ai_mode() and is_bot_text(m.get("body"))):
+            continue
+        ts = float(m.get("timestamp") or 0)
+        # 2026-12-17 kullanici: mesaji gorup cevap verdiysem (foto/iletilen dahil) bot yazmasin
+        if now - ts < cooldown() or (son_gelen and ts >= son_gelen):
+            return True
     return False
 
 
@@ -974,11 +978,12 @@ def wa_event(ev):
         if not txt:
             log("ajan cevap vermedi; siradaki kopya cevaplayacak")
             return False
-        if IGNORE_CLAIM:  # bekleme sirasinda baska kopya yazdiysa ikinci cevap gitmesin
-            again = chat_messages(reply_to)
-            last = max(again, key=lambda m: float(m.get("timestamp") or 0), default=None)
-            if last and last.get("fromMe"):
-                return False
+        # 2026-12-17 kullanici: cevap hazirlanirken (ajan ~1 dk) sen yazdiysan ya da baska kopya yazdiysa gonderme
+        again = chat_messages(reply_to)
+        last = max(again, key=lambda m: float(m.get("timestamp") or 0), default=None)
+        if (last and last.get("fromMe")) or owner_wrote_recently(again):
+            log("cevap hazirlanirken sohbete yazilmis; cevap gonderilmedi")
+            return False
         send_wa(reply_to, txt)
     chats.incoming("wa:" + key, send, reply_wait())
 
@@ -1066,11 +1071,10 @@ def poll_once():
             txt = reply_text(history_of(msgs), contact_name(chat))
             if not txt:
                 continue
-            if IGNORE_CLAIM:
-                again = chat_messages(chat)
-                last = max(again, key=lambda m: float(m.get("timestamp") or 0), default=None)
-                if last and last.get("fromMe"):
-                    continue
+            again = chat_messages(chat)   # 2026-12-17: hazirlanirken yazildiysa gonderme
+            last = max(again, key=lambda m: float(m.get("timestamp") or 0), default=None)
+            if (last and last.get("fromMe")) or owner_wrote_recently(again):
+                continue
             send_wa(chat, txt); sent += 1
         except Exception as e:
             log(f"gonderilemedi: {str(e)[:100]}")
@@ -1143,7 +1147,14 @@ def telegram_loop():
                     # Same order as WhatsApp (PC first, then TSArena ...): only one copy answers a message
                     if not claim(f"tg:{chat}:{last_in}"):
                         return False
-                    await client.send_message(chat, reply_text(hist, tg_name))
+                    txt = reply_text(hist, tg_name)
+                    if not txt:
+                        return False
+                    async for m in client.iter_messages(chat, limit=1):   # 2026-12-17: hazirlanirken sen yazdiysan gonderme
+                        if m.out:
+                            log("Telegram: cevap hazirlanirken sohbete yazilmis; gonderilmedi")
+                            return False
+                    await client.send_message(chat, txt)
                 return asyncio.run_coroutine_threadsafe(go(), loop).result(90)
             chats.incoming(f"tg:{chat}", send, reply_wait())
 

@@ -34,8 +34,12 @@ CLAW_PREFIX = "🦞 "
 ESKI_ONEKLER = ("🤖", "🪽", "🔴")  # 2026-12-17 Hermes oneki 🔴; eski 🤖/🪽 cevaplar da bot cevabi sayilsin
 # Kullanici 2026-12-17: "simgeler devamli degissin ikisinin de". auto-reply.json random_icons true ise her cevapta
 # kendi grubundan rastgele simge; gruplar ayri tutulur ki kimin cevap verdigi (sohbet sahipligi) anlasilsin.
-HERMES_SIMGELER = ("🔴", "🔥", "🌹", "🍒", "🍓", "🌺", "🎈", "🍎")
-CLAW_SIMGELER = ("🦞", "🦀", "🦂", "🐙", "🦑", "🐠", "🐚", "🦈")
+# Kullanici: "illa kirmizi degil, ne varsa otomatik degissin, hepsi farkli olsun". Hermes = hayvan disi her sey,
+# Claw = hayvanlar. Insanlarin kendi mesajina koydugu yuz/el/kalp simgeleri bilerek yok (senin mesajin bot sanilmasin).
+HERMES_SIMGELER = tuple("🔴🔥🌹🍒🍓🌺🎈🍎🌸🌻🌼🌷🍀🌵🌴🍁🍄🌈🌙🌟💫🌊💎🎀🎁🎨🎯🎲🎸🎺🎻🥁🏆🏅🚀🛸🪐🌍🍇🍉🍋🍑🥝🍍🥥🍩🍪🧁🍭🍬🍵🧩🪁🔮🧿💡🔔📚🌋🗻🎆🎇🧸🪄🪅🫧🌀🍊🌽🥕🎠🎡🏵🪻🪷")
+CLAW_SIMGELER = tuple("🦞🦀🦂🐙🦑🐠🐚🦈🐳🐬🐟🐡🦐🦭🐢🦎🐊🐍🐉🦖🦕🐝🦋🐞🦗🐌🐛🦜🦚🦩🦉🦅🐧🐥🦆🦢🐸🐼🐨🐯🦁🐻🦊🐺🐱🐶🐰🐹🐭🦔🦦🦥🦘🦒🐘🦏🦛🐪🦓🦄🐴🐮🐷🐵🦍🪼🦫")
+assert not set(HERMES_SIMGELER) & set(CLAW_SIMGELER)
+_SON_SIMGELER = []  # ard arda ayni simge gelmesin
 TUM_ONEKLER = ESKI_ONEKLER + HERMES_SIMGELER + CLAW_SIMGELER
 
 
@@ -51,7 +55,11 @@ def _rastgele(p):
     if not CFG.get("random_icons"):
         return p
     import random
-    return random.choice(CLAW_SIMGELER if _claw_onek(p) else HERMES_SIMGELER) + " "
+    havuz = CLAW_SIMGELER if _claw_onek(p) else HERMES_SIMGELER
+    secim = random.choice([x for x in havuz if x not in _SON_SIMGELER] or havuz)
+    _SON_SIMGELER.append(secim)
+    del _SON_SIMGELER[:-20]
+    return secim + " "
 
 
 def bot_prefix():

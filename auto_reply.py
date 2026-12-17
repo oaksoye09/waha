@@ -766,6 +766,37 @@ def owner_wrote_recently(msgs):
     return False
 
 
+# Kullanici 2026-12-17: "Hermes ve Claw 1 dk; hangisi once cevap verirse o sohbeti o goturur".
+# Sohbetteki son bot cevabi (AR_SAHIP_DK, varsayilan 30 dk icinde) kiminse sonraki mesajlara da o cevap verir;
+# digeri o sohbete karismaz. Bilgi sohbet gecmisinden okunur, kopyalar arasi ortak kayit gerekmez.
+SAHIP_SURE = float(E.get("AR_SAHIP_DK", "30")) * 60
+
+
+def benim_ajan():
+    return "claw" if ROLE == "claw" or (E.get("AR_PREFIX") or "").strip() == CLAW_PREFIX.strip() else "hermes"
+
+
+def sohbet_sahibi(msgs):
+    now = time.time()
+    for m in sorted(msgs, key=lambda m: float(m.get("timestamp") or 0), reverse=True):
+        if not m.get("fromMe"):
+            continue
+        if now - float(m.get("timestamp") or 0) > SAHIP_SURE:
+            return None
+        b = (m.get("body") or "").strip()
+        if b.startswith(CLAW_PREFIX.strip()):
+            return "claw"
+        if is_bot_text(b):
+            return "hermes"
+        return None  # en son sen yazmissin
+    return None
+
+
+def baskasinin_sohbeti(msgs):
+    s = sohbet_sahibi(msgs)
+    return s is not None and s != benim_ajan()
+
+
 def send_wa(chat, text):
     if SENDER == "hermes":
         import subprocess
@@ -967,6 +998,9 @@ def wa_event(ev):
         if owner_read(msgs):
             log("mesaji sen okumussun; cevap gonderilmedi")
             return False
+        if baskasinin_sohbeti(msgs):
+            log(f"bu sohbeti {sohbet_sahibi(msgs)} yurutuyor; cevap gonderilmedi")
+            return False
         newest = max(msgs, key=lambda m: float(m.get("timestamp") or 0), default=None)
         if newest and newest.get("fromMe"):
             return False  # bu arada baska bir kopya cevap vermis
@@ -1062,7 +1096,7 @@ def poll_once():
         if not (reply_wait() <= now - float(lm.get("timestamp") or 0) <= reply_wait() + 20 * 60):
             continue
         msgs = chat_messages(chat)
-        if owner_wrote_recently(msgs) or owner_read(msgs):
+        if owner_wrote_recently(msgs) or owner_read(msgs) or baskasinin_sohbeti(msgs):
             continue
         ck = lid_to_phone(chat) if chat.endswith("@lid") else _user(chat)
         if not IGNORE_CLAIM and not claim(f"v2:{ck or chat}:{last_incoming_id(msgs, lm.get('id'))}"):

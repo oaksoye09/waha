@@ -68,7 +68,7 @@ def bot_prefix():
 CFG = {"enabled": E.get("AR_ENABLED_DEFAULT", "true") == "true", "mode": "ai", "text": DEFAULT_TEXT,
        "cooldown_hours": 12, "prefix": "🔴 ", "owner": "Olcay", "daily_max_per_chat": 10, "use_names": True, "web_search": True,
        # refresh_config yalniz burada adi gecen ayarlari okur: yeni ayar eklerken buraya da ekle
-       "reply_after_minutes": 120, "skip_if_read": True, "random_icons": False}
+       "reply_after_minutes": 120, "skip_if_read": True, "random_icons": False, "send_after_seconds": 0}
 STATE = {"fetched": 0.0}
 
 
@@ -804,6 +804,17 @@ def sahip_donus_bekle(msgs):
     return max(0.0, kalan)
 
 
+def hedefe_kadar_bekle(msgs):
+    """Kullanici 2026-12-18: "Claw ve Hermes 1 dk'da, ben yazmazsam yazsinlar, yarissinlar". Cevap erken hazirlanir,
+    son gelen mesajdan send_after_seconds (60) sn sonrasina kadar bekletilip ondan sonra son kontrol + gonderim."""
+    hedef = float(CFG.get("send_after_seconds") or 0)
+    gelen = [float(m.get("timestamp") or 0) for m in msgs if not m.get("fromMe")]
+    if hedef and gelen:
+        kalan = max(gelen) + hedef - time.time()
+        if 0 < kalan <= hedef:
+            time.sleep(kalan)
+
+
 def owner_wrote_recently(msgs):
     """Son 12 saatte senin yazdigin mesaj var mi (sabit metin modunda bizim cevap da sayilir)."""
     now = time.time()
@@ -1076,6 +1087,7 @@ def wa_event(ev):
         if not txt:
             log("ajan cevap vermedi; siradaki kopya cevaplayacak")
             return False
+        hedefe_kadar_bekle(msgs)
         # 2026-12-17 kullanici: cevap hazirlanirken (ajan ~1 dk) sen yazdiysan ya da baska kopya yazdiysa gonderme
         again = chat_messages(reply_to)
         last = max(again, key=lambda m: float(m.get("timestamp") or 0), default=None)
@@ -1169,6 +1181,7 @@ def poll_once():
             txt = reply_text(history_of(msgs), contact_name(chat))
             if not txt:
                 continue
+            hedefe_kadar_bekle(msgs)
             again = chat_messages(chat)   # 2026-12-17: hazirlanirken yazildiysa gonderme
             last = max(again, key=lambda m: float(m.get("timestamp") or 0), default=None)
             if (last and last.get("fromMe")) or sahip_donus_bekle(again) is None:

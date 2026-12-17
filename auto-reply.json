@@ -9,5 +9,6 @@
     "use_names":  true,
     "web_search":  true,
     "reply_after_minutes":  0.67,
-    "skip_if_read":  true
+    "skip_if_read":  true,
+    "random_icons":  true
 }

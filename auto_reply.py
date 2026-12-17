@@ -785,6 +785,25 @@ def owner_read(msgs):
         return False
 
 
+def sahip_donus_bekle(msgs):
+    """Kullanici 2026-12-18: "1 dk icinde cevap versinler; ben sohbetten 5 dk yoksam yine cevap versinler".
+    None = son gelen mesaja sen zaten cevap verdin (bot susar). >0 = sohbettesin (son 5 dk icinde yazdin ya da
+    gelen mesaji okudun): bu kadar saniye sonra tekrar bakilir. 0 = yoksun, cevap gidebilir."""
+    now, cd = time.time(), cooldown()
+    gelen = [float(m.get("timestamp") or 0) for m in msgs if not m.get("fromMe")]
+    son_gelen = max(gelen or [0])
+    senin = [float(m.get("timestamp") or 0) for m in msgs
+             if m.get("fromMe") and not (ai_mode() and is_bot_text(m.get("body")))]
+    if senin and son_gelen and max(senin) >= son_gelen:
+        return None
+    kalan = 0.0
+    if senin:
+        kalan = max(kalan, max(senin) + cd - now)
+    if son_gelen and owner_read(msgs):
+        kalan = max(kalan, son_gelen + cd - now)
+    return max(0.0, kalan)
+
+
 def owner_wrote_recently(msgs):
     """Son 12 saatte senin yazdigin mesaj var mi (sabit metin modunda bizim cevap da sayilir)."""
     now = time.time()
@@ -868,8 +887,10 @@ class Chats:
     def incoming(self, key, send, delay):
         refresh_config()
         with self.lock:
-            if not CFG.get("enabled") or time.time() < self.quiet_until.get(key, 0):
+            if not CFG.get("enabled"):
                 return
+            # 2026-12-18: sen yazdiktan sonraki 5 dk icinde gelen mesaj atlanmaz; 5 dk dolunca bakilir
+            delay = max(delay, self.quiet_until.get(key, 0) - time.time() + delay)
             old = self.timers.pop(key, None)
             if old:
                 old.cancel()  # art arda gelen mesajlar: son mesajdan sonra bir kez cevap
@@ -893,7 +914,16 @@ class Chats:
             if not ai_mode():
                 self.quiet_until[key] = time.time() + cooldown()
         try:
-            if send() is not False:
+            r = send()
+            if isinstance(r, tuple) and r and r[0] == "tekrar":
+                with self.lock:
+                    self.count[key] = (day, max(0, self.count.get(key, (day, 1))[1] - 1))
+                    if key not in self.timers:  # bu arada yeni mesaj geldiyse onun zamanlayicisi gecerli
+                        t = threading.Timer(r[1], self._fire, (key, send))
+                        t.daemon = True
+                        self.timers[key] = t
+                        t.start()
+            elif r is not False:
                 log(f"cevap gonderildi ({key[:2]})")
         except Exception as e:
             log(f"gonderilemedi: {str(e)[:100]}")
@@ -1025,12 +1055,13 @@ def wa_event(ev):
     def send():
         msgs = chat_messages(reply_to)
         # Program yeniden baslamis olsa bile: son 12 saatte bu sohbete sen yazdiysan cevap gitmez
-        if owner_wrote_recently(msgs):
-            log("sohbete yakin zamanda sen yazmissin; cevap gonderilmedi")
+        k = sahip_donus_bekle(msgs)
+        if k is None:
+            log("son mesaja sen cevap vermissin; bot susuyor")
             return False
-        if owner_read(msgs):
-            log("mesaji sen okumussun; cevap gonderilmedi")
-            return False
+        if k > 0:
+            log(f"sohbettesin; {k:.0f} sn sonra tekrar bakilacak")
+            return ("tekrar", k + 5)
         if baskasinin_sohbeti(msgs):
             log(f"bu sohbeti {sohbet_sahibi(msgs)} yurutuyor; cevap gonderilmedi")
             return False
@@ -1048,7 +1079,7 @@ def wa_event(ev):
         # 2026-12-17 kullanici: cevap hazirlanirken (ajan ~1 dk) sen yazdiysan ya da baska kopya yazdiysa gonderme
         again = chat_messages(reply_to)
         last = max(again, key=lambda m: float(m.get("timestamp") or 0), default=None)
-        if (last and last.get("fromMe")) or owner_wrote_recently(again):
+        if (last and last.get("fromMe")) or sahip_donus_bekle(again) is None:
             log("cevap hazirlanirken sohbete yazilmis; cevap gonderilmedi")
             return False
         send_wa(reply_to, txt)
@@ -1129,7 +1160,7 @@ def poll_once():
         if not (reply_wait() <= now - float(lm.get("timestamp") or 0) <= reply_wait() + 20 * 60):
             continue
         msgs = chat_messages(chat)
-        if owner_wrote_recently(msgs) or owner_read(msgs) or baskasinin_sohbeti(msgs):
+        if sahip_donus_bekle(msgs) != 0 or baskasinin_sohbeti(msgs):
             continue
         ck = lid_to_phone(chat) if chat.endswith("@lid") else _user(chat)
         if not IGNORE_CLAIM and not claim(f"v2:{ck or chat}:{last_incoming_id(msgs, lm.get('id'))}"):
@@ -1140,7 +1171,7 @@ def poll_once():
                 continue
             again = chat_messages(chat)   # 2026-12-17: hazirlanirken yazildiysa gonderme
             last = max(again, key=lambda m: float(m.get("timestamp") or 0), default=None)
-            if (last and last.get("fromMe")) or owner_wrote_recently(again):
+            if (last and last.get("fromMe")) or sahip_donus_bekle(again) is None:
                 continue
             send_wa(chat, txt); sent += 1
         except Exception as e:

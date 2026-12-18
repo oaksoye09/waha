@@ -654,9 +654,7 @@ def agent_reply(history, name=None, n=""):
         with urllib.request.urlopen(urllib.request.Request(url, body, headers), timeout=AGENT_TIMEOUT) as r:
             out = json.load(r)["choices"][0]["message"]["content"].strip()
         # Kullanici 2026-12-15: ajanin hata mesaji ("rejected your API key", "HTTP 401"...) kisiye gitmesin.
-        if _re.search(r"rejected your API key|Provider said|HTTP \d{3}|hermes setup|Settings \u2192 Providers|"
-                      r"rate.?limit|quota|Too Many Requests|Unauthorized|model can.t be reached|Traceback|"
-                      r"^error[:\s]", out, _re.I | _re.M):
+        if hata_metni(out):
             log(f"ajan hata metni dondurdu, gonderilmedi ({model}): {out[:80]!r}")
             return None
         log(f"ajan cevap yazdi ({model}, {time.time() - t0:.0f} sn)")
@@ -860,7 +858,24 @@ def baskasinin_sohbeti(msgs):
     return s is not None and s != benim_ajan()
 
 
+# Kullanici 2026-12-15 + 2026-12-18 (Claw arkadasina "This request needs about $0.0006 ... top up" gonderdi):
+# model/saglayici hata ve bakiye metinleri kimseye gitmez. Son savunma send_wa'da.
+HATA_RE = _re.compile(
+    r"rejected your API key|Provider said|HTTP \d{3}|hermes setup|Settings \u2192 Providers|"
+    r"rate.?limit|quota|Too Many Requests|Unauthorized|model can.t be reached|Traceback|^error[:\s]|"
+    r"balance|top.?up|insufficient|payment required|billing|pollinations|Complete a Quest|needs about \$|"
+    r"out of credits|credits? (?:exhausted|remaining|left)|exceeded your|API key|access denied|forbidden|"
+    r"\b40[1-3]\b|\b5\d\d (?:error|Internal|Bad Gateway|Service)|whoever runs the app|this isn.t your", _re.I | _re.M)
+
+
+def hata_metni(text):
+    return bool(HATA_RE.search(text or ""))
+
+
 def send_wa(chat, text):
+    if hata_metni(text):
+        log(f"hata/bakiye metni engellendi, gonderilmedi: {text[:80]!r}")
+        return
     if SENDER == "hermes":
         import subprocess
         jid = chat.replace("@c.us", "@s.whatsapp.net")
@@ -1265,6 +1280,9 @@ def telegram_loop():
                         if m.out:
                             log("Telegram: cevap hazirlanirken sohbete yazilmis; gonderilmedi")
                             return False
+                    if hata_metni(txt):
+                        log("Telegram: hata/bakiye metni engellendi, gonderilmedi")
+                        return False
                     await client.send_message(chat, txt)
                 return asyncio.run_coroutine_threadsafe(go(), loop).result(90)
             chats.incoming(f"tg:{chat}", send, reply_wait())

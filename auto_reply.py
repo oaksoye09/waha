@@ -371,6 +371,11 @@ def _llm_one(item, msgs, max_tokens, temperature=0.5, timeout=60):
         try:
             with urllib.request.urlopen(req, timeout=timeout) as r:
                 text = clean_text(json.load(r)["choices"][0]["message"]["content"])
+            if text and hata_metni(text):
+                # 2026-12-18 kullanici: "otomatik saglikli baska modele baksin": bakiye/hata metni = basarisiz model
+                BENCHED[(url, model)] = time.time() + 3 * 3600
+                log(f"{model} hata/bakiye metni dondurdu; 3 saat dinlendiriliyor, siradaki modele geciliyor")
+                raise RuntimeError(f"{model}: hata metni")
             if text:
                 _note_speed(url, model, time.time() - t0)
                 return text
@@ -650,18 +655,24 @@ def agent_reply(history, name=None, n=""):
     headers = {"Content-Type": "application/json", "Authorization": "Bearer " + agent_key(n),
                "x-openclaw-message-channel": "whatsapp"}
     t0 = time.time()
-    try:
-        with urllib.request.urlopen(urllib.request.Request(url, body, headers), timeout=AGENT_TIMEOUT) as r:
-            out = json.load(r)["choices"][0]["message"]["content"].strip()
-        # Kullanici 2026-12-15: ajanin hata mesaji ("rejected your API key", "HTTP 401"...) kisiye gitmesin.
-        if hata_metni(out):
-            log(f"ajan hata metni dondurdu, gonderilmedi ({model}): {out[:80]!r}")
+    # 2026-12-18 kullanici: hata/bakiye metni gelirse baska saglikli modelle tekrar (OmniRoute her denemede baska
+    # saglayici secebilir); 3 denemede de olmazsa None -> zincirde siradaki (Claw / hizli model sirasi).
+    for deneme in range(3):
+        try:
+            with urllib.request.urlopen(urllib.request.Request(url, body, headers), timeout=AGENT_TIMEOUT) as r:
+                out = json.load(r)["choices"][0]["message"]["content"].strip()
+            # Kullanici 2026-12-15: ajanin hata mesaji ("rejected your API key", "HTTP 401"...) kisiye gitmesin.
+            if hata_metni(out):
+                log(f"ajan hata metni dondurdu, gonderilmedi, tekrar deneniyor ({model}, {deneme + 1}/3): {out[:60]!r}")
+                if time.time() - t0 > AGENT_TIMEOUT:
+                    return None
+                continue
+            log(f"ajan cevap yazdi ({model}, {time.time() - t0:.0f} sn)")
+            return clean_text(out) or None
+        except Exception as e:
+            log(f"ajan cevap veremedi ({model}): {str(e)[:100]}")
             return None
-        log(f"ajan cevap yazdi ({model}, {time.time() - t0:.0f} sn)")
-        return clean_text(out) or None
-    except Exception as e:
-        log(f"ajan cevap veremedi ({model}): {str(e)[:100]}")
-        return None
+    return None
 
 
 def agent_chain(history, name=None):

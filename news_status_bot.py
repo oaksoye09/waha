@@ -1189,7 +1189,9 @@ def fetch_instagram_profile(profile_url: str, source: str) -> list[Story]:
         body = fix_text((post.get("metin") or "").strip())
         if not body or is_adult(body):
             continue
-        link = f"https://www.instagram.com/p/{post['kod']}/"
+        kod = str(post["kod"])
+        # Stories (2026-12-19 user: "hikayelerdeki paylasimlar da haber"): linked as the profile's story page
+        link = f"https://www.instagram.com/stories/{user}/{kod.removeprefix('hikaye-')}/" if kod.startswith("hikaye-") else f"https://www.instagram.com/p/{kod}/"
         title_text = re.sub(r"\s+", " ", re.sub(r"https?://\S+", " ", body)).strip(" -–|") or "Instagram paylaşımı"
         story = make_story({"title": title_text, "link": link, "summary": body}, source)
         if not story:

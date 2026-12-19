@@ -425,8 +425,11 @@ def quake_already_posted(state_path: str, story: Story) -> bool:
             kayit = json.load(file)
     except (OSError, ValueError):
         kayit = []
-    mag = quake_magnitude(story); now = time.time()
-    return any(now - item.get("t", 0) < 3 * 3600 and abs(item.get("m", 0) - mag) <= 0.15 for item in kayit)
+    mag = quake_magnitude(story); now = time.time(); text = _text_of(story)
+    # Ayni buyukluk + ayni yer (il/ilce adi haberde geciyor) 7 gun icinde = ayni deprem; yer bilinmiyorsa 3 saat
+    return any(abs(item.get("m", 0) - mag) <= 0.15 and (
+        (now - item.get("t", 0) < 7 * 86400 and any(_contains_news_term(text, w) for w in item.get("y", [])))
+        or (not item.get("y") and now - item.get("t", 0) < 3 * 3600)) for item in kayit)
 
 
 def save_quake(state_path: str, story: Story) -> None:
@@ -436,7 +439,9 @@ def save_quake(state_path: str, story: Story) -> None:
     except (OSError, ValueError):
         kayit = []
     now = time.time()
-    kayit = [item for item in kayit if now - item.get("t", 0) < 24 * 3600] + [{"t": now, "m": quake_magnitude(story), "b": story.title[:120]}]
+    yer = re.search(r"dakika: (.+?) merkezli", story.title)
+    kelimeler = [w for w in re.findall(r"[^\W\d_]{3,}", (yer.group(1) if yer else "").casefold()) if w not in ("merkezli", "km")]
+    kayit = [item for item in kayit if now - item.get("t", 0) < 30 * 86400] + [{"t": now, "m": quake_magnitude(story), "y": kelimeler, "b": story.title[:120]}]
     try:
         with open(state_path + ".deprem", "w", encoding="utf-8") as file:
             json.dump(kayit, file, ensure_ascii=False)
@@ -1535,7 +1540,7 @@ def same_crime_event(left_title: str, right_title: str) -> bool:
 # Posted-story state, one record per URL: {"timestamp": ISO time, "fingerprint": ..., "title": ...}.
 # It remembers what was posted for 30 days even when a Status is deleted on the phone.
 # Older files stored a bare timestamp string per URL; those are read as records too.
-STATE_DAYS = 30
+STATE_DAYS = 3650  # 2026-12-20 kullanici: "ayni haberi hicbir zaman paylasma" (eskiden 30 gun)
 
 
 def _read_state(path: str) -> dict[str, dict]:
@@ -2781,7 +2786,7 @@ def main_once(args: argparse.Namespace) -> int:
     posted |= load_posted_urls(state_path)
     posted_headlines |= load_story_fingerprints(state_path)
     # Also the titles posted in the last 24 hours whose Status was deleted on the phone since
-    recent_titles += [title for title in load_recent_titles(state_path) if title not in recent_titles]
+    recent_titles += [title for title in load_recent_titles(state_path, hours=30 * 24) if title not in recent_titles]  # 2026-12-20: 24 saat -> 30 gun
     if not stories:
         log("no eligible news")
         return 0
@@ -2836,7 +2841,7 @@ def main_once(args: argparse.Namespace) -> int:
                     return 0
         novel = [story for story in novel if story not in martyrs]
     # 2026-12-20 kullanici: "5 ustu depremleri hemen paylas" - tum sayaclari ve aralik kurallarini atlar.
-    # Ayni deprem (ayni buyukluk, 3 saat icinde) AFAD'dan ve haber sitesinden iki kez paylasilmaz.
+    # Ayni deprem (ayni buyukluk ve yer, 7 gun icinde) AFAD'dan ve haber sitesinden iki kez paylasilmaz.
     depremler = [story for story in novel if is_big_quake(story) and not quake_already_posted(state_path, story)]
     if depremler:
         depremler.sort(key=lambda item: (bool(item.video_url), bool(item.image_url), quake_magnitude(item)), reverse=True)

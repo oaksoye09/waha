@@ -250,6 +250,7 @@ Aşağıdaki hesapları takip et ve yeni paylaşımları kontrol et. **Geriye d�
 52. https://www.instagram.com/adanasondakikahaber/
 53. https://www.instagram.com/adanahaberci01/
 54. https://www.instagram.com/adanadaoldu/
+55. https://x.com/polisplatform (Polis Platformu, 2026-12-19)
 
 Instagram kaynakları (40–54, kullanıcı 2026-12-19) X gibi sosyal paylaşım sayılır; PC'deki giriş yapmış okuyucu servisiyle (x-okuyucu, /ig/<kullanıcı>) okunur. Okuyucu yoksa atlanır.
 

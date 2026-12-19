@@ -114,3 +114,20 @@ https://beyazgazete.com/rss/guncel.xml
 https://www.krttv.com.tr/rss
 https://www.posta.com.tr/rss
 https://www.kamudanhaber.net/rss
+
+# Instagram Adana haber sayfalari (kullanici 2026-12-19); PC'deki giris yapmis okuyucu servisiyle okunur
+https://www.instagram.com/adana.olay/
+https://www.instagram.com/adanamasasi/
+https://www.instagram.com/adanadanevar/
+https://www.instagram.com/son_dakika_haber_adana/
+https://www.instagram.com/kiniktv/
+https://www.instagram.com/adana24com/
+https://www.instagram.com/ceyhunozer01/
+https://www.instagram.com/adana.haberleri/
+https://www.instagram.com/adanasonhaber/
+https://www.instagram.com/adanaanlik/
+https://www.instagram.com/adana.haber.ajansi/
+https://www.instagram.com/adanahaber/
+https://www.instagram.com/adanasondakikahaber/
+https://www.instagram.com/adanahaberci01/
+https://www.instagram.com/adanadaoldu/

@@ -346,6 +346,104 @@ def is_attack_story(story: Story) -> bool:
     return any(_contains_news_term(text, w) for w in ATTACK_WORDS)
 
 
+# 2026-12-20 kullanici: "deprem haberlerini paylas, 5 ustu olanlari hemen paylas".
+# AFAD'in resmi deprem listesi her turda okunur; DEPREM_MIN_MAG (4.0) ve ustu Turkiye depremleri haber olur
+# (normal sira), DEPREM_HEMEN_MIN_MAG (5.0) ve ustu her depremi (AFAD ya da haber sitesi) tum sayaclari atlayip hemen paylasir.
+AFAD_SOURCE = "deprem.afad.gov.tr"
+DEPREM_MIN_MAG = float(os.getenv("DEPREM_MIN_MAG", "4.0"))
+DEPREM_HEMEN_MIN_MAG = float(os.getenv("DEPREM_HEMEN_MIN_MAG", "5.0"))
+
+
+def fetch_afad() -> list[Story]:
+    now = dt.datetime.now(dt.timezone.utc)
+    params = urlencode({"start": (now - dt.timedelta(hours=3)).strftime("%Y-%m-%dT%H:%M:%S"),
+                                     "end": now.strftime("%Y-%m-%dT%H:%M:%S"), "minmag": DEPREM_MIN_MAG,
+                                     "orderby": "timedesc", "limit": 20})
+    try:
+        import urllib.request
+        req = urllib.request.Request(f"https://deprem.afad.gov.tr/apiv2/event/filter?{params}", headers={"User-Agent": USER_AGENT})
+        with urllib.request.urlopen(req, timeout=20) as resp:
+            events = json.loads(resp.read().decode("utf-8"))
+    except Exception as exc:
+        log(f"AFAD deprem listesi okunamadi ({type(exc).__name__})")
+        return []
+    stories = []
+    for ev in events if isinstance(events, list) else []:
+        try:
+            mag = float(ev.get("magnitude") or 0)
+            when = dt.datetime.fromisoformat(str(ev["date"])[:19]).replace(tzinfo=dt.timezone.utc)
+        except (KeyError, ValueError):
+            continue
+        if mag < DEPREM_MIN_MAG:
+            continue
+        yer = str(ev.get("location") or ev.get("province") or "").strip()
+        ulke = str(ev.get("country") or "").strip()
+        if ulke and ulke.casefold() not in ("türkiye", "turkiye", "turkey"):
+            yer = f"{yer} ({ulke})" if ulke not in yer else yer
+        derinlik = str(ev.get("depth") or "").strip()
+        saat = (when + dt.timedelta(hours=3)).strftime("%H:%M")
+        title = f"Son dakika: {yer} merkezli {mag:.1f} büyüklüğünde deprem"
+        summary = (f"AFAD: Saat {saat}'te {yer} merkezli {mag:.1f} büyüklüğünde deprem meydana geldi."
+                   + (f" Derinlik {derinlik} km." if derinlik else ""))
+        stories.append(Story(title=title, link=f"https://deprem.afad.gov.tr/event-detail/{ev.get('eventID')}",
+                             source=AFAD_SOURCE, published=when, summary=summary, video_url=None, score=90))
+    return stories
+
+
+def quake_magnitude(story: Story) -> float:
+    """Haberdeki en buyuk deprem buyuklugu (yoksa 0)."""
+    text = unicodedata.normalize("NFC", f"{story.title} {story.summary}").casefold()
+    if not _contains_news_term(text, "deprem"):
+        return 0.0
+    best = 0.0
+    for pattern in (r"(\d+(?:[.,]\d+)?)\s*(?:büyüklüğünde|şiddetinde)?[^.!?]{0,35}deprem",
+                    r"deprem[^0-9]{0,35}(\d+(?:[.,]\d+)?)\s*(?:büyüklüğünde|şiddetinde)?"):
+        for match in re.finditer(pattern, text):
+            try:
+                value = float(match.group(1).replace(",", "."))
+            except ValueError:
+                continue
+            if 0.0 < value < 10.0:
+                best = max(best, value)
+    return best
+
+
+def is_big_quake(story: Story) -> bool:
+    """Taze, DEPREM_HEMEN_MIN_MAG ve ustu bir deprem (yil donumu, dava, soru basligi degil)."""
+    if not story.published or (dt.datetime.now(dt.timezone.utc) - story.published).total_seconds() > MAX_RSS_BREAKING_AGE_MINUTES * 60:
+        return False
+    text = _text_of(story)
+    if "?" in story.title or any(_contains_news_term(text, w) for w in PAST_EVENT_WORDS + CUMULATIVE_WORDS):
+        return False
+    return quake_magnitude(story) >= DEPREM_HEMEN_MIN_MAG
+
+
+def quake_already_posted(state_path: str, story: Story) -> bool:
+    """Ayni buyuklukte bir deprem son 3 saatte paylasildiysa (AFAD + haber sitesi ayni olayi iki kez atmasin)."""
+    try:
+        with open(state_path + ".deprem", encoding="utf-8") as file:
+            kayit = json.load(file)
+    except (OSError, ValueError):
+        kayit = []
+    mag = quake_magnitude(story); now = time.time()
+    return any(now - item.get("t", 0) < 3 * 3600 and abs(item.get("m", 0) - mag) <= 0.15 for item in kayit)
+
+
+def save_quake(state_path: str, story: Story) -> None:
+    try:
+        with open(state_path + ".deprem", encoding="utf-8") as file:
+            kayit = json.load(file)
+    except (OSError, ValueError):
+        kayit = []
+    now = time.time()
+    kayit = [item for item in kayit if now - item.get("t", 0) < 24 * 3600] + [{"t": now, "m": quake_magnitude(story), "b": story.title[:120]}]
+    try:
+        with open(state_path + ".deprem", "w", encoding="utf-8") as file:
+            json.dump(kayit, file, ensure_ascii=False)
+    except OSError as exc:
+        log(f"deprem kaydi yazilamadi ({type(exc).__name__})")
+
+
 def is_instant_social(story: Story) -> bool:
     """User's rule: funny, funny-emoji, viral, 'got attention on social media' or 'drew reactions' stories go out at once."""
     text = _text_of(story)
@@ -438,6 +536,8 @@ def importance_score(story: Story, pool: list[Story] | None = None) -> int:
         reliability += 4
     # Görsel ve video etkisi (10)
     media = 10 if story.video_url else 6 if story.image_url else 0
+    if story.source == AFAD_SOURCE:  # 2026-12-20: resmi deprem kaydi; gorseli olmasa da haber karti ile gider
+        social = max(social, 18); reliability = 20
     return min(100, freshness + social + value + reliability + media)
 
 
@@ -2632,6 +2732,7 @@ def main_once(args: argparse.Namespace) -> int:
     with concurrent.futures.ThreadPoolExecutor(max_workers=12) as executor:
         for batch in executor.map(fetch_feed, feed_urls):
             stories.extend(batch)
+    stories.extend(fetch_afad())  # 2026-12-20 kullanici: deprem haberleri (AFAD)
     unique = {canonical_url(story.link): story for story in stories}
     now = dt.datetime.now(dt.timezone.utc)
     stories = []
@@ -2734,6 +2835,29 @@ def main_once(args: argparse.Namespace) -> int:
                     save_story_record(state_path, chosen, True)
                     return 0
         novel = [story for story in novel if story not in martyrs]
+    # 2026-12-20 kullanici: "5 ustu depremleri hemen paylas" - tum sayaclari ve aralik kurallarini atlar.
+    # Ayni deprem (ayni buyukluk, 3 saat icinde) AFAD'dan ve haber sitesinden iki kez paylasilmaz.
+    depremler = [story for story in novel if is_big_quake(story) and not quake_already_posted(state_path, story)]
+    if depremler:
+        depremler.sort(key=lambda item: (bool(item.video_url), bool(item.image_url), quake_magnitude(item)), reverse=True)
+        try:
+            recipients = excluded_recipients(session, h)
+        except Exception as exc:
+            log(f"could not build the recipient list; skipping earthquake news this poll ({type(exc).__name__})")
+            recipients = []
+        if recipients is None or recipients:
+            for chosen in depremler[:3]:
+                if not (chosen.video_url or chosen.image_url) and chosen.source != AFAD_SOURCE:
+                    chosen.image_url = page_image(chosen.link)
+                if not still_unposted(chosen, session, h) or not claim_story(chosen):
+                    continue
+                if post_story(chosen, session, h, recipients, allow_text=True, allow_card=True):
+                    log(f"posted M{quake_magnitude(chosen):.1f} earthquake at once; source={chosen.source}")
+                    save_posted_url(state_path, chosen.link)
+                    save_story_record(state_path, chosen, True)
+                    save_quake(state_path, chosen)
+                    return 0
+        novel = [story for story in novel if story not in depremler]
     # Rule book (GOREV-Haber-Merkezi.md) is the bot's main task:
     # - video stories always first; then breaking RSS, then other RSS
     # - funny/viral/reaction stories and very important breaking news go out at once (score >= INSTANT_MIN_SCORE),

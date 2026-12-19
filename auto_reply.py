@@ -691,7 +691,12 @@ def agent_reply(history, name=None, n=""):
         "Gecmisteki [video]/[fotograf]/[cikartma] etiketleri eski medyadir; kisi yeni bir medya gondermediyse "
         "onlardan hic bahsetme. 'Olcay birazdan doner', 'Olcay'a iletirim' gibi baskasi adina konusan cumleler kurma; "
         "Olcay'in kendisi yaziyormus gibi yaz. Cevabina saat/tarih ekleme. Sohbet suruyorsa 'Merhaba' diye baslama. "
-        "Kendi hafizandaki konulari (cinli ev, projeler, gorevler) sohbete katma; yalniz bu sohbetin konusunda kal.") + link_info(history)
+        "Kendi hafizandaki konulari (cinli ev, projeler, gorevler) sohbete katma; yalniz bu sohbetin konusunda kal. "
+        # 2026-12-19 kullanici: "Hermes burda olayi uzerine almis"
+        "ALINTI KURALI: Mesajin basinda [Olcay'in WhatsApp DURUM paylasimina yorum ...] varsa kisi Olcay'in paylastigi "
+        "durumdaki video/yaziya yorum yapiyor; o yoruma, durumun konusuna uygun cevap ver. Kisinin yorumunu kendi "
+        "yaptigin bir seye ya da kendine soylenmis bir seye cevirme ('yalvartmisim', 'ozur dilerim' gibi). "
+        "Onceki konulari (eski haber, eski link) bu cevaba katma.") + link_info(history)
     msgs = [{"role": "system", "content": sys_text}]
     for who, text in history[-12:]:
         if text:
@@ -877,6 +882,19 @@ def history_of(msgs):
             for ad in ("Hermes:", "Claw:"):
                 if text.startswith(ad):
                     text = text[len(ad):].strip()
+        # 2026-12-19 kullanici: kisi Olcay'in DURUM paylasimina cevap yazdi ("Boyle yalvartirlar"), Hermes bunu
+        # kendine alip "biraz yalvartmisim" dedi; alintilanan mesaj/durum artik bota gosterilir
+        r = m.get("replyTo") if isinstance(m.get("replyTo"), dict) else None
+        if r and not m.get("fromMe"):
+            q = (r.get("body") or "").strip()
+            if not q and r.get("hasMedia"):
+                mt = str((r.get("media") or {}).get("mimetype") or "")
+                q = "[video]" if "video" in mt else "[fotoğraf]" if "image" in mt else "[medya]"
+            durum = "status@broadcast" in json.dumps(m.get("_data") or {}, ensure_ascii=False, default=str)
+            if durum:
+                text = f'[Olcay\'ın WhatsApp DURUM paylaşımına yorum; durumdaki yazı: "{q[:300]}"] ' + text
+            elif q:
+                text = f'[şu mesaja cevap olarak: "{q[:300]}"] ' + text
         out.append(("me" if m.get("fromMe") else "them", text))
     return out
 

@@ -516,6 +516,16 @@ def link_info(history):
             break
     urls = urls[:2]
     out = []
+    for u in urls:   # 2026-12-19: video baglantisinin kapak resmine de bakilir
+        y = _re.search(r"(?:youtu\.be/|v=|shorts/)([A-Za-z0-9_-]{11})", u)
+        if y:
+            try:
+                with urllib.request.urlopen(f"https://i.ytimg.com/vi/{y.group(1)}/hqdefault.jpg", timeout=15) as f:
+                    ac = _resim_anlat(f.read(2_000_000), "image/jpeg", "YouTube video kapagi")
+                if ac:
+                    out.append(f"Videonun kapak resminde: {ac}")
+            except Exception:
+                pass
     for u in urls:
         try:
             title = desc = author = ""
@@ -643,16 +653,6 @@ def _on_ad(name):
     return ""
 
 
-def son_yazdiklari(history):
-    """Kisinin, bizim son mesajimizdan sonra yazdiklari (tirnak icinde, en fazla 4)."""
-    out = []
-    for w, t in reversed(history):
-        if w != "them":
-            break
-        out.append(t)
-    return " / ".join(f'"{t[:200]}"' for t in reversed(out[:4])) or '""'
-
-
 def agent_reply(history, name=None, n=""):
     """Ajan (Hermes / OpenClaw) karsidakine Olcay adina cevap yazar. Hata veya sure asiminda None."""
     url = E.get(f"AR_AGENT{n}_URL", "").strip()
@@ -672,12 +672,7 @@ def agent_reply(history, name=None, n=""):
            "hitapta kullanma). " if _on_ad(name) else "")
         + "DIL KURALI: Kisi Turkce yazdiysa cevabin TAMAMEN Turkce olsun; tek bir Ingilizce kelime bile "
         "kullanma (ornek: context yerine baglam/bilgi, update yerine guncelleme, ok yerine tamam). "
-        "Gondermeden once cevabini kontrol et, Ingilizce sozcuk varsa Turkcesiyle degistir. "
-        # 2026-12-19 kullanici: Hermes kisinin son yazdigina degil eski bir videoya cevap verdi; Claw "Olcay birazdan doner" dedi
-        "ODAK KURALI: Yalniz kisinin EN SON yazdigi mesaj(lar)a cevap ver: " + son_yazdiklari(history) + " . "
-        "Gecmisteki [video]/[fotograf]/[cikartma] etiketleri eski medyadir; kisi yeni bir medya gondermediyse "
-        "onlardan hic bahsetme. 'Olcay birazdan doner', 'Olcay'a iletirim' gibi baskasi adina konusan cumleler kurma; "
-        "Olcay'in kendisi yaziyormus gibi yaz.") + link_info(history)
+        "Gondermeden once cevabini kontrol et, Ingilizce sozcuk varsa Turkcesiyle degistir.") + link_info(history)
     msgs = [{"role": "system", "content": sys_text}]
     for who, text in history[-12:]:
         if text:
@@ -728,7 +723,7 @@ def reply_text(history, name=None):
     # 2026-12-19 kullanici ("cevaplari garip"): kisi sadece emoji/gulme gonderdiyse model anlamsiz cumle kuruyordu
     # ("Tasarruf icin yazdigini hissettim..."); kisa bir emoji ile karsilik verilir.
     son = next((t for w, t in reversed(history) if w == "them"), "")
-    if _sadece_emoji(son) or son in ("[çıkartma]", "[fotoğraf]", "[video]"):
+    if _sadece_emoji(son) or son in ("[çıkartma]", "[fotoğraf]", "[video]"):   # izlenemeyen medya
         return bot_prefix() + random.choice(["😂😂", "😄", "😅😂", "🤗", "😊", "😁"])
     if AGENT_URL and AGENT2_URL:
         t = agent_chain(history, name)
@@ -792,13 +787,68 @@ def medya_etiketi(m):
     return "[medya]"
 
 
+# 2026-12-19 kullanici: "videolari da izlesin, dusuncesini paylassin (YouTube, baska link ya da normal video)".
+# Kisinin gonderdigi foto/cikartma/videonun resmi (video icin WhatsApp'in kucuk onizleme resmi) modele gosterilir,
+# kisa Turkce aciklama gecmise "[video: ...]" olarak eklenir. Sonuc mesaj kimligine gore onbellekte tutulur.
+_MEDYA_ACIKLAMA = {}
+
+
+def _resim_anlat(data, mime, ne):
+    import base64
+    uri = f"data:{mime};base64," + base64.b64encode(data).decode()
+    out = llm_call([{"role": "user", "content": [
+        {"type": "text", "text": f"Bu bir WhatsApp {ne} gorseli. Turkce, en fazla 2 kisa cumleyle ne gorundugunu anlat "
+                                 "(kisiler ne yapiyor, komik/duygusal mi, ekranda yazi varsa ne yaziyor). Gormediysen "
+                                 "ya da resim yoksa sadece BELIRSIZ yaz."},
+        {"type": "image_url", "image_url": {"url": uri}}]}], 300, 0.2) or ""
+    out = out.strip()
+    return "" if not out or "BELIRSIZ" in out.upper() else out[:300]
+
+
+def medya_aciklama(m, etiket):
+    """Kisinin gonderdigi medyayi 'izler': kisa aciklama ya da ''."""
+    mid = m.get("id")
+    mid = str(mid.get("_serialized") or mid.get("id") if isinstance(mid, dict) else mid)
+    if mid in _MEDYA_ACIKLAMA:
+        return _MEDYA_ACIKLAMA[mid]
+    sonuc = ""
+    try:
+        if etiket in ("[fotoğraf]", "[çıkartma]"):
+            chat = m.get("from") or m.get("chatId") or ""
+            r = waha(f"/api/{SESSION}/chats/{urllib.request.quote(chat)}/messages/{urllib.request.quote(mid)}?downloadMedia=true") or {}
+            url = (r.get("media") or {}).get("url") or ""
+            if url:
+                url = _re.sub(r"^https?://[^/]+", WAHA_URL, url)
+                req = urllib.request.Request(url, headers={"X-Api-Key": WAHA_KEY})
+                with urllib.request.urlopen(req, timeout=30) as f:
+                    data = f.read(6_000_000)
+                sonuc = _resim_anlat(data, (r.get("media") or {}).get("mimetype") or "image/jpeg",
+                                     "cikartma" if etiket == "[çıkartma]" else "fotograf")
+        elif etiket == "[video]":
+            ham = json.dumps(m.get("_data") or {})
+            t = _re.search(r'"(?:jpegThumbnail|JPEGThumbnail|thumbnail)"\s*:\s*"([A-Za-z0-9+/=]{200,})"', ham)
+            if t:
+                import base64
+                sonuc = _resim_anlat(base64.b64decode(t.group(1)), "image/jpeg", "video (ilk kare)")
+    except Exception as e:
+        log(f"medya izlenemedi: {str(e)[:60]}")
+    _MEDYA_ACIKLAMA[mid] = sonuc
+    return sonuc
+
+
 MEDYA_ETIKETLERI = ("[çıkartma]", "[sesli mesaj]", "[fotoğraf]", "[video]", "[belge]", "[medya]", "[medya veya sesli mesaj]")
 
 
 def history_of(msgs):
     out = []
     for m in sorted(msgs, key=lambda m: float(m.get("timestamp") or 0)):
-        text = (m.get("body") or "").strip() or (medya_etiketi(m) if m.get("hasMedia") else "")
+        govde = (m.get("body") or "").strip()
+        text = govde or (medya_etiketi(m) if m.get("hasMedia") else "")
+        if m.get("hasMedia") and not m.get("fromMe") and time.time() - float(m.get("timestamp") or 0) < 1800:
+            et = medya_etiketi(m)
+            ac = medya_aciklama(m, et) if et in ("[fotoğraf]", "[çıkartma]", "[video]") else ""
+            if ac:
+                text = (govde + " " if govde else "") + et[:-1] + ": " + ac + "]"
         if m.get("fromMe"):
             for p in ((CFG.get("prefix") or "").strip(), CLAW_PREFIX.strip()) + TUM_ONEKLER:
                 if p and text.startswith(p):
@@ -961,7 +1011,7 @@ HATA_RE = _re.compile(
 
 # 2026-12-19: Hermes karsidakine "Tugba'nin mesaji geldi. Kiminle konustugunu bilmiyorum. Sana cevap vereyim mi?" yazdi
 META_RE = _re.compile(r"cevap vereyim mi|kiminle konuştuğunu|kiminle konustugunu|mesajı geldi|mesaji geldi|"
-                      r"olcay (?:da |de )?(?:birazdan|sonra|musait olunca|müsait olunca)|olcay.{0,15}(?:döner|doner|iletirim|haber veririm)|\[(?:medya|çıkartma|sesli mesaj|fotoğraf|video|belge)|(?:merhaba|selam|sayın)\s+olcay|asistan(?:ı|i)y(?:ı|i)m|olcay.{0,3}(?:ın|in|un|ün) asistan|sahibime|kullanıcıya|kullaniciya|ne yanıt vereyim|ne cevap vereyim|"
+                      r"\[(?:medya|çıkartma|sesli mesaj|fotoğraf|video|belge)|(?:merhaba|selam|sayın)\s+olcay|asistan(?:ı|i)y(?:ı|i)m|olcay.{0,3}(?:ın|in|un|ün) asistan|sahibime|kullanıcıya|kullaniciya|ne yanıt vereyim|ne cevap vereyim|"
                       r"şu an çalışıyorum|su an calisiyorum|yapay zeka asistan", _re.I)
 
 

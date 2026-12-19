@@ -1097,3 +1097,8 @@ Aynı suç/saldırı olayı başka bir siteden farklı kelimelerle gelirse son 2
 
 ## KOMİK / GÜLEN EMOJİLİ HABERLER EN ÖNCELİKLİ (kullanıcı, 2026-12-16)
 Anlık paylaşım sırası: 1) başlığında/metninde gülen emoji (😂🤣😁😅😆😄 vb.) ya da komik kelime (komik, güldüren, kahkaha, mizah…) olan haberler, 2) viral / sosyal medyada ilgi gördü / tepki çekti haberleri. Komik varsa viral beklemeye kalır. İki anlık paylaşım (komik veya viral) arası 3 saat 15 dk (FUNNY_MIN_INTERVAL_MINUTES=195, PRIORITY_MIN_INTERVAL_MINUTES=195). Komik haberler diğer zamanlayıcılara takılmaz; önem puanı en az 60 (FUNNY_MIN_SCORE); video olanlar önce. Anlık paylaşımlar diğer zamanlayıcıları sıfırlamaz. Kapatmak: FUNNY_IMMEDIATE=false.
+
+
+## Silahlı saldırı haberleri (2026-12-19)
+
+Kullanıcı: "Silahlı saldırı haberlerini hemen paylaş, bu tarz olanları." Silahlı saldırı, kurşunlama, ateş açma, vurulma haberleri hiçbir sayacı beklemeden hemen paylaşılır (videolu olan önce). İki saldırı paylaşımı arasında en az 30 dakika olur (`ATTACK_MIN_INTERVAL_MINUTES`). Bu paylaşımlar normal sayaçları sıfırlamaz.

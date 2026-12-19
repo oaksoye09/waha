@@ -713,7 +713,7 @@ def reply_text(history, name=None):
     # 2026-12-19 kullanici ("cevaplari garip"): kisi sadece emoji/gulme gonderdiyse model anlamsiz cumle kuruyordu
     # ("Tasarruf icin yazdigini hissettim..."); kisa bir emoji ile karsilik verilir.
     son = next((t for w, t in reversed(history) if w == "them"), "")
-    if _sadece_emoji(son):
+    if _sadece_emoji(son) or son in ("[çıkartma]", "[fotoğraf]", "[video]"):
         return bot_prefix() + random.choice(["😂😂", "😄", "😅😂", "🤗", "😊", "😁"])
     if AGENT_URL and AGENT2_URL:
         t = agent_chain(history, name)
@@ -753,10 +753,37 @@ def chat_messages(chat, limit=30):
         return []
 
 
+def medya_etiketi(m):
+    """2026-12-19 kullanici: "cikartmalara sesli mesaj diyor". Medya turune gore dogru etiket."""
+    d = m.get("_data") or {}
+    tur = str(d.get("type") or (d.get("message") or {}).get("type") or "").lower()
+    mime = str((m.get("media") or {}).get("mimetype") or d.get("mimetype") or "").lower()
+    ham = json.dumps(d)[:20000].lower()   # GOWS motoru: _data.Message.stickerMessage / audioMessage ...
+    if "stickermessage" in ham: tur = tur or "sticker"
+    elif "audiomessage" in ham or '"ptt": true' in ham: tur = tur or "ptt"
+    elif "imagemessage" in ham: tur = tur or "image"
+    elif "videomessage" in ham: tur = tur or "video"
+    elif "documentmessage" in ham: tur = tur or "document"
+    if "sticker" in tur or "webp" in mime:
+        return "[çıkartma]"
+    if tur in ("ptt", "audio") or mime.startswith("audio"):
+        return "[sesli mesaj]"
+    if tur == "image" or mime.startswith("image"):
+        return "[fotoğraf]"
+    if tur == "video" or mime.startswith("video"):
+        return "[video]"
+    if tur == "document" or "pdf" in mime:
+        return "[belge]"
+    return "[medya]"
+
+
+MEDYA_ETIKETLERI = ("[çıkartma]", "[sesli mesaj]", "[fotoğraf]", "[video]", "[belge]", "[medya]", "[medya veya sesli mesaj]")
+
+
 def history_of(msgs):
     out = []
     for m in sorted(msgs, key=lambda m: float(m.get("timestamp") or 0)):
-        text = (m.get("body") or "").strip() or ("[medya veya sesli mesaj]" if m.get("hasMedia") else "")
+        text = (m.get("body") or "").strip() or (medya_etiketi(m) if m.get("hasMedia") else "")
         if m.get("fromMe"):
             for p in ((CFG.get("prefix") or "").strip(), CLAW_PREFIX.strip()) + TUM_ONEKLER:
                 if p and text.startswith(p):
@@ -919,7 +946,7 @@ HATA_RE = _re.compile(
 
 # 2026-12-19: Hermes karsidakine "Tugba'nin mesaji geldi. Kiminle konustugunu bilmiyorum. Sana cevap vereyim mi?" yazdi
 META_RE = _re.compile(r"cevap vereyim mi|kiminle konuştuğunu|kiminle konustugunu|mesajı geldi|mesaji geldi|"
-                      r"(?:merhaba|selam|sayın)\s+olcay|asistan(?:ı|i)y(?:ı|i)m|olcay.{0,3}(?:ın|in|un|ün) asistan|sahibime|kullanıcıya|kullaniciya|ne yanıt vereyim|ne cevap vereyim|"
+                      r"\[(?:medya|çıkartma|sesli mesaj|fotoğraf|video|belge)|(?:merhaba|selam|sayın)\s+olcay|asistan(?:ı|i)y(?:ı|i)m|olcay.{0,3}(?:ın|in|un|ün) asistan|sahibime|kullanıcıya|kullaniciya|ne yanıt vereyim|ne cevap vereyim|"
                       r"şu an çalışıyorum|su an calisiyorum|yapay zeka asistan", _re.I)
 
 

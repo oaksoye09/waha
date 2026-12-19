@@ -37,7 +37,7 @@
 | Video | Her parça en fazla **90 saniye**; uzun video sırayla bölünür, parçalar art arda paylaşılır (en fazla 5 parça). |
 | Dil | Yalnızca Türkçe kaynak ve Türkçe haber. |
 | Siyaset | Siyasi haberler (Türkiye iç siyaseti dahil) **paylaşılabilir**. Eski yasak 8 Aralık 2026'da kaldırıldı. |
-| Kullanıcı kuralları | Açıklamada başlığın yanında birkaç tam cümlelik haber metni olur. Haberde il geçiyorsa il adı yazılır. |
+| Kullanıcı kuralları | Açıklamada başlığın yanında birkaç tam cümlelik haber metni olur. Haberde il geçiyorsa il adı yazılır; olay yurt dışındaysa (ülke ya da bilinen yabancı şehir geçiyorsa) 📍 ile ülke adı yazılır. |
 
 ---
 
@@ -534,7 +534,7 @@ Güvenilirlik zorunlu bir yayın şartıdır. Viral etki gerçeklik kontrolünü
 - Gerçek görüntü yoksa yalnızca açıkça temsili olduğu belirtilen yapay zekâ görseli kullanılabilir.
 - Görsellerde mümkün olduğunca 9:16 dikey formatı tercih et.
 - Kaynağı, tarihi veya olay ayrıntılarını uydurma.
-- **Kullanıcı kuralı:** Yalnızca başlıktan oluşan haber paylaşılmaz; açıklamada birkaç tam cümlelik haber metni olur. Haberde il geçiyorsa il adı yazılır.
+- **Kullanıcı kuralı:** Yalnızca başlıktan oluşan haber paylaşılmaz; açıklamada birkaç tam cümlelik haber metni olur. Haberde il geçiyorsa il adı yazılır. Olay yurt dışındaysa (haberde ülke ya da bilinen yabancı şehir/eyalet geçiyorsa, ör. Los Angeles → ABD) 📍 satırına ülke adı yazılır (kullanıcı 2026-12-19).
 
 ## 10. VİDEO SÜRESİ VE BÖLME
 

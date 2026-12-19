@@ -653,6 +653,19 @@ def _on_ad(name):
     return ""
 
 
+_ZAMAN_RE = _re.compile(r"\[(?:[A-Za-zÇĞİÖŞÜçğıöşü]{2,4},?\s+)?\d{4}-\d{2}-\d{2}[ T]\d{1,2}:\d{2}(?::\d{2})?(?:\s*[+-]\d{2}:?\d{0,2})?\]\s*")
+
+
+def son_yazdiklari(history):
+    """Kisinin, bizim son mesajimizdan sonra yazdiklari (tirnak icinde, en fazla 4)."""
+    out = []
+    for w, t in reversed(history):
+        if w != "them":
+            break
+        out.append(t)
+    return " / ".join(f'"{t[:200]}"' for t in reversed(out[:4])) or '""'
+
+
 def agent_reply(history, name=None, n=""):
     """Ajan (Hermes / OpenClaw) karsidakine Olcay adina cevap yazar. Hata veya sure asiminda None."""
     url = E.get(f"AR_AGENT{n}_URL", "").strip()
@@ -672,7 +685,13 @@ def agent_reply(history, name=None, n=""):
            "hitapta kullanma). " if _on_ad(name) else "")
         + "DIL KURALI: Kisi Turkce yazdiysa cevabin TAMAMEN Turkce olsun; tek bir Ingilizce kelime bile "
         "kullanma (ornek: context yerine baglam/bilgi, update yerine guncelleme, ok yerine tamam). "
-        "Gondermeden once cevabini kontrol et, Ingilizce sozcuk varsa Turkcesiyle degistir.") + link_info(history)
+        "Gondermeden once cevabini kontrol et, Ingilizce sozcuk varsa Turkcesiyle degistir. "
+        # 2026-12-19 kullanici: Hermes kisinin son yazdigina degil eski bir videoya cevap verdi; Claw "Olcay birazdan doner" dedi
+        "ODAK KURALI: Yalniz kisinin EN SON yazdigi mesaj(lar)a cevap ver: " + son_yazdiklari(history) + " . "
+        "Gecmisteki [video]/[fotograf]/[cikartma] etiketleri eski medyadir; kisi yeni bir medya gondermediyse "
+        "onlardan hic bahsetme. 'Olcay birazdan doner', 'Olcay'a iletirim' gibi baskasi adina konusan cumleler kurma; "
+        "Olcay'in kendisi yaziyormus gibi yaz. Cevabina saat/tarih ekleme. Sohbet suruyorsa 'Merhaba' diye baslama. "
+        "Kendi hafizandaki konulari (cinli ev, projeler, gorevler) sohbete katma; yalniz bu sohbetin konusunda kal.") + link_info(history)
     msgs = [{"role": "system", "content": sys_text}]
     for who, text in history[-12:]:
         if text:
@@ -696,6 +715,8 @@ def agent_reply(history, name=None, n=""):
                     return None
                 continue
             log(f"ajan cevap yazdi ({model}, {time.time() - t0:.0f} sn)")
+            # 2026-12-19 kullanici: Hermes cevabin basina "[Sat 2026-12-19 14:06:44 +03]" gibi saat ekledi
+            out = _ZAMAN_RE.sub("", out).strip()
             return clean_text(out) or None
         except Exception as e:
             log(f"ajan cevap veremedi ({model}): {str(e)[:100]}")
@@ -1011,7 +1032,7 @@ HATA_RE = _re.compile(
 
 # 2026-12-19: Hermes karsidakine "Tugba'nin mesaji geldi. Kiminle konustugunu bilmiyorum. Sana cevap vereyim mi?" yazdi
 META_RE = _re.compile(r"cevap vereyim mi|kiminle konuştuğunu|kiminle konustugunu|mesajı geldi|mesaji geldi|"
-                      r"\[(?:medya|çıkartma|sesli mesaj|fotoğraf|video|belge)|(?:merhaba|selam|sayın)\s+olcay|asistan(?:ı|i)y(?:ı|i)m|olcay.{0,3}(?:ın|in|un|ün) asistan|sahibime|kullanıcıya|kullaniciya|ne yanıt vereyim|ne cevap vereyim|"
+                      r"olcay (?:da |de )?(?:birazdan|sonra|musait olunca|müsait olunca)|olcay.{0,15}(?:döner|doner|iletirim|haber veririm)|\[(?:medya|çıkartma|sesli mesaj|fotoğraf|video|belge)|(?:merhaba|selam|sayın)\s+olcay|asistan(?:ı|i)y(?:ı|i)m|olcay.{0,3}(?:ın|in|un|ün) asistan|sahibime|kullanıcıya|kullaniciya|ne yanıt vereyim|ne cevap vereyim|"
                       r"şu an çalışıyorum|su an calisiyorum|yapay zeka asistan", _re.I)
 
 

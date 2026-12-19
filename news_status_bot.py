@@ -194,7 +194,7 @@ def headline_similarity(left: str, right: str) -> float:
 
 def story_priority(story: Story) -> int:
     # User's order: X pages and videos first, then breaking RSS, then other RSS
-    from_x = story.source.startswith("x.com/")
+    from_x = story.source.startswith(SOCIAL_PREFIXES)
     if from_x and story.video_url:
         return 5
     if from_x:
@@ -293,7 +293,7 @@ def is_turkey_related(text: str) -> bool:
 def is_priority_social(story: Story) -> bool:
     """User's first choice: funny/viral X videos, violent videos, and news about something that went viral."""
     text = _text_of(story)
-    from_x = story.source.startswith("x.com/")
+    from_x = story.source.startswith(SOCIAL_PREFIXES)
     viral = any(_contains_news_term(text, word) for word in SOCIAL_VIRAL_WORDS)
     funny = any(_contains_news_term(text, word) for word in FUNNY_WORDS) or any(char in FUNNY_EMOJIS for char in text)
     violent = any(_contains_news_term(text, word) for word in VIOLENCE_WORDS)
@@ -310,7 +310,7 @@ def story_priority(story: Story) -> int:
     """User's fixed order (2026-12-08 prompt): funny X videos, viral videos, police/security,
     disaster/rescue, other X videos, breaking RSS, other RSS."""
     text = _text_of(story)
-    from_x = story.source.startswith("x.com/")
+    from_x = story.source.startswith(SOCIAL_PREFIXES)
     funny = any(_contains_news_term(text, word) for word in FUNNY_WORDS) or any(char in FUNNY_EMOJIS for char in text)
     viral = any(_contains_news_term(text, word) for word in SOCIAL_VIRAL_WORDS) or (from_x and story.views >= VIRAL_X_VIEWS)
     if funny and (story.video_url or from_x):
@@ -342,13 +342,13 @@ def is_instant_social(story: Story) -> bool:
     return (any(_contains_news_term(text, word) for word in FUNNY_WORDS)
             or any(char in FUNNY_EMOJIS for char in text)
             or any(_contains_news_term(text, word) for word in SOCIAL_VIRAL_WORDS + REACTION_WORDS)
-            or (story.source.startswith("x.com/") and story.views >= VIRAL_X_VIEWS))
+            or (story.source.startswith(SOCIAL_PREFIXES) and story.views >= VIRAL_X_VIEWS))
 
 
 def queue_rank(story: Story) -> int:
     """User's posting order: video stories always first (X, then RSS), then breaking RSS news,
     then other RSS; X posts without a video last."""
-    from_x = story.source.startswith("x.com/")
+    from_x = story.source.startswith(SOCIAL_PREFIXES)
     if from_x and story.video_url:
         return 4
     if story.video_url:
@@ -362,7 +362,7 @@ def queue_rank(story: Story) -> int:
 
 def story_kind(story: Story) -> str:
     """User's three timers: 'x_video' (X page with a video), 'breaking' (breaking RSS), 'other'."""
-    from_x = story.source.startswith("x.com/")
+    from_x = story.source.startswith(SOCIAL_PREFIXES)
     if from_x and story.video_url:
         return "x_video"
     if not from_x and is_immediate_story(story):
@@ -395,7 +395,7 @@ NORMAL_MIN_SCORE = int(os.getenv("NORMAL_MIN_SCORE", "60"))
 def importance_score(story: Story, pool: list[Story] | None = None) -> int:
     """Güncellik 25 + sosyal ilgi 25 + haber değeri 20 + güvenilirlik 20 + görsel/video 10."""
     text = _text_of(story)
-    from_x = story.source.startswith("x.com/")
+    from_x = story.source.startswith(SOCIAL_PREFIXES)
     # Güncellik (25): how fresh the story is
     age_minutes = max(0.0, (dt.datetime.now(dt.timezone.utc) - story.published).total_seconds() / 60) if story.published else 24 * 60
     freshness = 25 if age_minutes <= 60 else 22 if age_minutes <= 180 else 18 if age_minutes <= 360 else 14 if age_minutes <= 720 else 10
@@ -490,13 +490,13 @@ PAST_EVENT_WORDS = ("dava", "davası", "davasında", "duruşma", "mahkeme", "idd
 
 def normal_story_too_young(story: Story) -> bool:
     """Normal RSS stories wait until they are 135 minutes old, as on the laptop bot."""
-    if is_immediate_story(story) or story.source.startswith("x.com/") or story.video_url or not story.published:
+    if is_immediate_story(story) or story.source.startswith(SOCIAL_PREFIXES) or story.video_url or not story.published:
         return False
     return (dt.datetime.now(dt.timezone.utc) - story.published).total_seconds() / 60 < RSS_NORMAL_DELAY_MINUTES
 
 
 def story_age_limit_minutes(story: Story) -> int:
-    if story.source.startswith("x.com/"):
+    if story.source.startswith(SOCIAL_PREFIXES):
         return MAX_X_AGE_HOURS * 60
     if is_immediate_story(story) or is_martyr_news(story) or is_explosion_news(story) or is_attack_news(story):
         return MAX_RSS_BREAKING_AGE_MINUTES
@@ -526,8 +526,14 @@ def get_feed_urls() -> list[str]:
     return list(dict.fromkeys(urls))
 
 
+# Sources whose posts are social posts (title = post text, '@handle | page' attribution). Instagram added 2026-12-19.
+SOCIAL_PREFIXES = ("x.com/", "instagram.com/")
+
+
 def resolve_source(url: str) -> tuple[str, str]:
     p = urlparse(url)
+    if p.hostname and p.hostname.lower() in {"instagram.com", "www.instagram.com"}:
+        return url, f"instagram.com/{p.path.strip('/').split('/')[0] or 'profile'}"
     if p.hostname and p.hostname.lower() in {"x.com", "www.x.com", "twitter.com", "www.twitter.com"}:
         handle = p.path.strip("/").split("/")[0]
         return url, f"x.com/{handle or 'profile'}"
@@ -970,7 +976,7 @@ def story_country(story: Story, extra_text: str = "") -> str:
 
 def story_details(story: Story) -> str:
     """A few whole sentences about the story for the caption, so a headline is not posted alone."""
-    if story.source.startswith("x.com/"):
+    if story.source.startswith(SOCIAL_PREFIXES):
         return ""  # the tweet text is already the title
     title_clean = re.sub(r"\s+", " ", story.title).strip()
     title_words = set(re.findall(r"\w+", title_clean.casefold()))
@@ -1169,9 +1175,45 @@ def make_story(entry: dict, source: str) -> Story | None:
     return story
 
 
+def fetch_instagram_profile(profile_url: str, source: str) -> list[Story]:
+    """Instagram profile posts through the PC's logged-in reader service (user's rule 2026-12-19: Instagram news pages).
+    Uses IG_READER_URL, else X_PROXY_URL (same x-okuyucu service, path /ig/<user>). Without a reader: nothing."""
+    reader = (os.getenv("IG_READER_URL") or os.getenv("X_PROXY_URL") or "").rstrip("/")
+    if not reader:
+        return []
+    user = urlparse(profile_url).path.strip("/").split("/")[0]
+    response = requests.get(f"{reader}/ig/{user}", headers={"X-Api-Key": os.getenv("WAHA_API_KEY", "")}, timeout=60)
+    response.raise_for_status()
+    found: list[Story] = []
+    for post in response.json():
+        body = fix_text((post.get("metin") or "").strip())
+        if not body or is_adult(body):
+            continue
+        link = f"https://www.instagram.com/p/{post['kod']}/"
+        title_text = re.sub(r"\s+", " ", re.sub(r"https?://\S+", " ", body)).strip(" -–|") or "Instagram paylaşımı"
+        story = make_story({"title": title_text, "link": link, "summary": body}, source)
+        if not story:
+            continue
+        story.link = link
+        story.title = title_text
+        story.summary = body[:2000]
+        story.published = dt.datetime.fromtimestamp(int(post["zaman"]), tz=dt.timezone.utc) if post.get("zaman") else None
+        story.video_url = post.get("video")
+        story.image_url = post.get("resim")
+        story.page_name = post.get("ad") or user
+        found.append(story)
+    return found
+
+
 def fetch_feed(feed_url: str) -> list[Story]:
     resolved, source = resolve_source(feed_url)
     try:
+        if source.startswith("instagram.com/"):
+            try:
+                return fetch_instagram_profile(resolved, source)
+            except (requests.RequestException, ValueError) as exc:
+                log(f"Instagram page unavailable: {source} ({type(exc).__name__})")
+                return []
         if urlparse(resolved).hostname and urlparse(resolved).hostname.lower() in {"x.com", "www.x.com", "twitter.com", "www.twitter.com"}:
             try:
                 return fetch_x_profile(resolved, source)
@@ -1925,7 +1967,7 @@ def make_news_card(story: "Story", breaking: bool) -> bytes | None:
         draw.text((margin, y), line, font=title_font, fill=(255, 255, 255))
         y += int(size * 1.25)
     footer_font = _card_font(36)
-    source = story.page_name if story.source.startswith("x.com/") and story.page_name else story.source
+    source = story.page_name if story.source.startswith(SOCIAL_PREFIXES) and story.page_name else story.source
     stamp = (story.published or dt.datetime.now(dt.timezone.utc)).astimezone(dt.timezone(dt.timedelta(hours=3))).strftime("%d.%m.%Y %H:%M")
     draw.line([(margin, height - 170), (width - margin, height - 170)], fill=(255, 255, 255), width=2)
     draw.text((margin, height - 110), f"Kaynak: {source}"[:60], font=footer_font, fill=(235, 235, 235), anchor="lm")
@@ -1941,7 +1983,7 @@ VIDEO_CAPTION_LIMIT = int(os.getenv("VIDEO_CAPTION_LIMIT", "950"))
 def video_part_captions(story: Story, details: str, cities: list[str], total: int) -> list[str]:
     """One caption per video part: everything under part 1 when it fits; only the overflow goes
     under part 2 (and on), and parts with nothing left get no caption."""
-    if story.source.startswith("x.com/"):
+    if story.source.startswith(SOCIAL_PREFIXES):
         handle = story.source.split("/", 1)[1]
         footer = f"@{handle} | {story.page_name or handle}\n{story.link}"
     else:
@@ -1986,7 +2028,7 @@ def video_part_captions(story: Story, details: str, cities: list[str], total: in
 
 
 def post_story(story: Story, session: str, h: dict[str, str], recipients: list[str] | None, allow_text: bool = False, allow_card: bool = False) -> bool:
-    if story.source.startswith('x.com/'):
+    if story.source.startswith(SOCIAL_PREFIXES):
         handle = story.source.split('/', 1)[1]
         page_name = story.page_name or handle
         attribution = f"@{handle} | {page_name}\n{story.link}"
@@ -1995,7 +2037,7 @@ def post_story(story: Story, session: str, h: dict[str, str], recipients: list[s
     details = story_details(story)
     if details:
         attribution = f"{details}\n\n{attribution}"
-    elif not story.source.startswith("x.com/"):
+    elif not story.source.startswith(SOCIAL_PREFIXES):
         # User's rule: no headline-only news; the next story gets its turn
         log(f"no article text found for the caption; skipping headline-only story; source={story.source}")
         return False

@@ -917,6 +917,57 @@ def story_cities(story: Story, extra_text: str = "") -> list[str]:
     return [province for _, province in sorted(found)][:2]
 
 
+# User's rule (2026-12-19): news that happened abroad names its country ("yabanci ulkede ise ulkeyi yaz").
+# Country names (Turkish) and well-known foreign cities/states -> country. Matched only as whole words,
+# optionally with a Turkish suffix ("Japonya'da", "Londra'daki").
+FOREIGN_PLACES = {
+    "ABD": "ABD", "Amerika Birleşik Devletleri": "ABD", "Amerika": "ABD", "New York": "ABD", "Los Angeles": "ABD", "Kaliforniya": "ABD",
+    "Teksas": "ABD", "Florida": "ABD", "Chicago": "ABD", "Washington": "ABD", "Las Vegas": "ABD", "Miami": "ABD", "San Francisco": "ABD",
+    "İngiltere": "İngiltere", "Birleşik Krallık": "İngiltere", "Londra": "İngiltere", "Manchester": "İngiltere", "İskoçya": "İskoçya",
+    "Galler": "Galler", "İrlanda": "İrlanda", "Almanya": "Almanya", "Berlin": "Almanya", "Münih": "Almanya", "Hamburg": "Almanya",
+    "Köln": "Almanya", "Frankfurt": "Almanya", "Fransa": "Fransa", "Paris": "Fransa", "Marsilya": "Fransa", "Lyon": "Fransa",
+    "İtalya": "İtalya", "Roma": "İtalya", "Milano": "İtalya", "Napoli": "İtalya", "İspanya": "İspanya", "Madrid": "İspanya",
+    "Barselona": "İspanya", "Portekiz": "Portekiz", "Lizbon": "Portekiz", "Hollanda": "Hollanda", "Amsterdam": "Hollanda",
+    "Belçika": "Belçika", "Brüksel": "Belçika", "İsviçre": "İsviçre", "Avusturya": "Avusturya", "Viyana": "Avusturya",
+    "İsveç": "İsveç", "Norveç": "Norveç", "Danimarka": "Danimarka", "Finlandiya": "Finlandiya", "Polonya": "Polonya",
+    "Çekya": "Çekya", "Macaristan": "Macaristan", "Romanya": "Romanya", "Bulgaristan": "Bulgaristan", "Yunanistan": "Yunanistan",
+    "Atina": "Yunanistan", "Sırbistan": "Sırbistan", "Bosna Hersek": "Bosna Hersek", "Hırvatistan": "Hırvatistan", "Arnavutluk": "Arnavutluk",
+    "Kosova": "Kosova", "Ukrayna": "Ukrayna", "Kiev": "Ukrayna", "Rusya": "Rusya", "Moskova": "Rusya", "Belarus": "Belarus",
+    "Gürcistan": "Gürcistan", "Azerbaycan": "Azerbaycan", "Bakü": "Azerbaycan", "Ermenistan": "Ermenistan", "İran": "İran",
+    "Tahran": "İran", "Irak": "Irak", "Bağdat": "Irak", "Suriye": "Suriye", "Şam": "Suriye", "Halep": "Suriye", "Lübnan": "Lübnan",
+    "Beyrut": "Lübnan", "İsrail": "İsrail", "Tel Aviv": "İsrail", "Filistin": "Filistin", "Gazze": "Filistin", "Batı Şeria": "Filistin",
+    "Ürdün": "Ürdün", "Suudi Arabistan": "Suudi Arabistan", "Mekke": "Suudi Arabistan", "Medine": "Suudi Arabistan", "Riyad": "Suudi Arabistan",
+    "Katar": "Katar", "Doha": "Katar", "Birleşik Arap Emirlikleri": "BAE", "BAE": "BAE", "Dubai": "BAE", "Abu Dabi": "BAE", "Kuveyt": "Kuveyt",
+    "Yemen": "Yemen", "Umman": "Umman", "Mısır": "Mısır", "Kahire": "Mısır", "Libya": "Libya", "Tunus": "Tunus", "Cezayir": "Cezayir",
+    "Fas": "Fas", "Sudan": "Sudan", "Etiyopya": "Etiyopya", "Somali": "Somali", "Kenya": "Kenya", "Nijerya": "Nijerya",
+    "Güney Afrika": "Güney Afrika", "Afganistan": "Afganistan", "Pakistan": "Pakistan", "Hindistan": "Hindistan", "Yeni Delhi": "Hindistan",
+    "Bangladeş": "Bangladeş", "Çin": "Çin", "Pekin": "Çin", "Şangay": "Çin", "Hong Kong": "Çin", "Tayvan": "Tayvan", "Japonya": "Japonya",
+    "Tokyo": "Japonya", "Osaka": "Japonya", "Güney Kore": "Güney Kore", "Seul": "Güney Kore", "Kuzey Kore": "Kuzey Kore", "Endonezya": "Endonezya",
+    "Malezya": "Malezya", "Tayland": "Tayland", "Bangkok": "Tayland", "Vietnam": "Vietnam", "Filipinler": "Filipinler", "Singapur": "Singapur",
+    "Avustralya": "Avustralya", "Sidney": "Avustralya", "Yeni Zelanda": "Yeni Zelanda", "Kanada": "Kanada", "Toronto": "Kanada",
+    "Meksika": "Meksika", "Brezilya": "Brezilya", "Rio de Janeiro": "Brezilya", "Arjantin": "Arjantin", "Buenos Aires": "Arjantin",
+    "Kolombiya": "Kolombiya", "Şili": "Şili", "Peru": "Peru", "Venezuela": "Venezuela", "Küba": "Küba", "KKTC": "KKTC",
+    "Kıbrıs": "Kıbrıs", "Kazakistan": "Kazakistan", "Özbekistan": "Özbekistan", "Türkmenistan": "Türkmenistan", "Kırgızistan": "Kırgızistan",
+}
+# Words that are also ordinary Turkish words count only with a suffix (Fas'ta, Şam'da, Roma'da, Çin'de ...)
+_AMBIGUOUS_FOREIGN = {"Fas", "Şam", "Roma", "Çin", "Peru", "Galler", "Amerika", "Medine", "Lyon", "Doha"}
+
+
+def story_country(story: Story, extra_text: str = "") -> str:
+    """The foreign country the story happened in, when the story names one (first mention)."""
+    text = f"{story.title} {extra_text} {story.summary}"
+    best: tuple[int, str] | None = None
+    for written, country in sorted(FOREIGN_PLACES.items(), key=lambda kv: -len(kv[0])):
+        if written in _AMBIGUOUS_FOREIGN:
+            pattern = r"(?<!\w)" + re.escape(written) + r"['’]\w+"
+        else:
+            pattern = r"(?<!\w)" + re.escape(written) + r"(?:['’]\w+|\b)"
+        match = re.search(pattern, text)
+        if match and (best is None or match.start() < best[0]):
+            best = (match.start(), country)
+    return best[1] if best else ""
+
+
 def story_details(story: Story) -> str:
     """A few whole sentences about the story for the caption, so a headline is not posted alone."""
     if story.source.startswith("x.com/"):
@@ -1956,6 +2007,15 @@ def post_story(story: Story, session: str, h: dict[str, str], recipients: list[s
     if cities:
         # User's rule: name the city when the news has one
         attribution = f"\U0001F4CD {', '.join(cities)}\n{attribution}"
+    else:
+        try:
+            country = story_country(story, details)
+        except Exception as exc:  # optional line; never lose a post over it
+            log(f"country lookup failed ({type(exc).__name__})")
+            country = ""
+        if country:
+            # User's rule (2026-12-19): news from abroad names the country
+            attribution = f"\U0001F4CD {country}\n{attribution}"
     caption = attribution
     if story.video_url:
         try:

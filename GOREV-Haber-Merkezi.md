@@ -235,6 +235,23 @@ Aşağıdaki hesapları takip et ve yeni paylaşımları kontrol et. **Geriye d�
 37. https://x.com/hogrbe
 38. https://x.com/tavir_tr
 39. https://x.com/dengeplus
+40. https://www.instagram.com/adana.olay/
+41. https://www.instagram.com/adanamasasi/
+42. https://www.instagram.com/adanadanevar/
+43. https://www.instagram.com/son_dakika_haber_adana/
+44. https://www.instagram.com/kiniktv/
+45. https://www.instagram.com/adana24com/
+46. https://www.instagram.com/ceyhunozer01/
+47. https://www.instagram.com/adana.haberleri/
+48. https://www.instagram.com/adanasonhaber/
+49. https://www.instagram.com/adanaanlik/
+50. https://www.instagram.com/adana.haber.ajansi/
+51. https://www.instagram.com/adanahaber/
+52. https://www.instagram.com/adanasondakikahaber/
+53. https://www.instagram.com/adanahaberci01/
+54. https://www.instagram.com/adanadaoldu/
+
+Instagram kaynakları (40–54, kullanıcı 2026-12-19) X gibi sosyal paylaşım sayılır; PC'deki giriş yapmış okuyucu servisiyle (x-okuyucu, /ig/<kullanıcı>) okunur. Okuyucu yoksa atlanır.
 
 Hesapları içerik türüne göre sınıflandır:
 

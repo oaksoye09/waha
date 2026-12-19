@@ -642,6 +642,12 @@ def agent_reply(history, name=None, n=""):
         "Olcay'a yazan baska bir kisiden geldi. Cevabin dogrudan o kisiye gonderilecek: sadece gonderilecek "
         "mesaj metnini yaz, ic dusunce, arac ciktisi veya aciklama yazma. Olcay'in mailleri, sifreleri, "
         "dosyalari gibi ozel bilgilerini bu kisiyle paylasma. "
+        # 2026-12-19 kullanici: Claw karsidaki kisiye "Merhaba Olcay, su an calisiyorum, ne yardimci olabilirim" yazdi
+        "KIMLIK KURALI: Karsindaki kisi Olcay DEGIL; ona asla 'Olcay' diye hitap etme. Olcay'a rapor veren asistan gibi "
+        "konusma ('su an calisiyorum', 'ne yardimci olabilirim', 'gorevini yaptim' gibi). Olcay'in yerine, sohbetin "
+        "akisina uygun, kisa ve dogal bir cevap yaz; yukaridaki hitap kuralina uy. Kisi sakalasiyorsa ya da botu fark "
+        "ettigini soyluyorsa kisa ve samimi karsilik ver, anlamsiz cumle kurma. Gecmisteki 'assistant' mesajlarinin "
+        "bir kismini Olcay kendisi yazdi. "
         "DIL KURALI: Kisi Turkce yazdiysa cevabin TAMAMEN Turkce olsun; tek bir Ingilizce kelime bile "
         "kullanma (ornek: context yerine baglam/bilgi, update yerine guncelleme, ok yerine tamam). "
         "Gondermeden once cevabini kontrol et, Ingilizce sozcuk varsa Turkcesiyle degistir.") + link_info(history)

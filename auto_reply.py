@@ -11,7 +11,7 @@ Render bir sunucu calistiramadigi icin GitHub isinde --poll ile son sohbetlere b
 
 Ayarlar: depodaki auto-reply.json (AR_CONFIG_URL), birkac dakikada bir okunur.
 """
-import datetime, email.utils, json, os, sys, threading, time, urllib.error, urllib.parse, urllib.request
+import datetime, email.utils, json, os, random, sys, threading, time, urllib.error, urllib.parse, urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 E = os.environ
@@ -704,7 +704,17 @@ def agent_chain(history, name=None):
     return None
 
 
+def _sadece_emoji(t):
+    """Mesajda harf/rakam yoksa (gulme, opucuk, emoji) True."""
+    return bool((t or "").strip()) and not any(c.isalnum() for c in t)
+
+
 def reply_text(history, name=None):
+    # 2026-12-19 kullanici ("cevaplari garip"): kisi sadece emoji/gulme gonderdiyse model anlamsiz cumle kuruyordu
+    # ("Tasarruf icin yazdigini hissettim..."); kisa bir emoji ile karsilik verilir.
+    son = next((t for w, t in reversed(history) if w == "them"), "")
+    if _sadece_emoji(son):
+        return bot_prefix() + random.choice(["😂😂", "😄", "😅😂", "🤗", "😊", "😁"])
     if AGENT_URL and AGENT2_URL:
         t = agent_chain(history, name)
         if t:
@@ -909,7 +919,7 @@ HATA_RE = _re.compile(
 
 # 2026-12-19: Hermes karsidakine "Tugba'nin mesaji geldi. Kiminle konustugunu bilmiyorum. Sana cevap vereyim mi?" yazdi
 META_RE = _re.compile(r"cevap vereyim mi|kiminle konuştuğunu|kiminle konustugunu|mesajı geldi|mesaji geldi|"
-                      r"(?:merhaba|selam|sayın)\s+olcay|sahibime|kullanıcıya|kullaniciya|ne yanıt vereyim|ne cevap vereyim|"
+                      r"(?:merhaba|selam|sayın)\s+olcay|asistan(?:ı|i)y(?:ı|i)m|olcay.{0,3}(?:ın|in|un|ün) asistan|sahibime|kullanıcıya|kullaniciya|ne yanıt vereyim|ne cevap vereyim|"
                       r"şu an çalışıyorum|su an calisiyorum|yapay zeka asistan", _re.I)
 
 

@@ -225,6 +225,10 @@ os.environ.setdefault("ANY_POST_MIN_GAP_MINUTES", "195")
 # User's rule (2026-12-08, night): instant posts are back; two instant posts stay 3h15m apart
 # (raised from 2h15m: too many WhatsApp Status posts)
 os.environ.setdefault("PRIORITY_MIN_INTERVAL_MINUTES", "195")
+# 2026-12-19 kullanici: silahli saldiri haberleri hemen; iki saldiri paylasimi arasi en az 30 dk
+os.environ.setdefault("ATTACK_MIN_INTERVAL_MINUTES", "30")
+ATTACK_WORDS = ("silahlı saldırı", "silahla vuruldu", "silahla vurdu", "kurşunlandı", "kurşun yağdırdı", "ateş açtı",
+                "ateş açıldı", "silahlı kavga", "pompalı tüfek", "tabancayla", "vurularak", "silahla yaralandı")
 # Text-only breaking posts (no image or video) keep at least this gap from the last post
 os.environ.setdefault("BREAKING_TEXT_MIN_INTERVAL_MINUTES", "30")
 # A normal post waits at least this long after any post (also after an emergency one)
@@ -334,6 +338,12 @@ def story_priority(story: Story) -> int:
 
 REACTION_WORDS = ("tepki çekti", "tepki çeken", "tepki yağdı", "tepki gösterdi", "tepkilere neden", "tepki topladı",
                   "tartışma yarattı", "tartışma konusu", "tartışma başlattı", "beğeni topladı", "takdir topladı")
+
+
+def is_attack_story(story: Story) -> bool:
+    """Silahli saldiri / vurulma haberi (kullanici 2026-12-19: bunlar hemen paylasilir)."""
+    text = unicodedata.normalize("NFC", f"{story.title} {story.summary}").casefold()
+    return any(_contains_news_term(text, w) for w in ATTACK_WORDS)
 
 
 def is_instant_social(story: Story) -> bool:
@@ -2745,6 +2755,14 @@ def main_once(args: argparse.Namespace) -> int:
     if FUNNY_IMMEDIATE and not too_soon(last_instant_post(state_path), "FUNNY_MIN_INTERVAL_MINUTES"):
         funny_now = [story for story in novel if is_funny_story(story) and score_of(story) >= FUNNY_MIN_SCORE]
         funny_now.sort(key=lambda item: (bool(item.video_url), score_of(item), item.score), reverse=True)
+    # 2026-12-19 kullanici: "silahli saldiri haberlerini hemen paylas, bu tarz olanlari" (23 Derece: Ankara pastane
+    # saldirisi videosu). Silahli saldiri/vurulma haberleri tum sayaclari atlar; iki saldiri paylasimi arasi en az
+    # ATTACK_MIN_INTERVAL_MINUTES (30 dk); diger sayaclari sifirlamaz (anlik kayit).
+    saldiri_now = []
+    if not funny_now and not too_soon(last_instant_post(state_path), "ATTACK_MIN_INTERVAL_MINUTES"):
+        saldiri_now = [story for story in novel if is_attack_story(story)]
+        saldiri_now.sort(key=lambda item: (bool(item.video_url), bool(item.image_url), score_of(item), item.score), reverse=True)
+        funny_now = saldiri_now
     gap_blocked = too_soon(last_posted, "ANY_POST_MIN_GAP_MINUTES")
     if gap_blocked and not funny_now:
         return 0
@@ -2799,7 +2817,10 @@ def main_once(args: argparse.Namespace) -> int:
     # once the interval (2h15m) is over. Regular stories need media, so the
     # next best few are tried as well.
     batches = []
-    if funny_now:
+    if saldiri_now:
+        log(f"{len(saldiri_now)} armed-attack stories; posting at once")
+        batches.append((saldiri_now[:5], True))
+    elif funny_now:
         log(f"{len(funny_now)} funny/laughing-emoji stories; posting at once")
         batches.append((funny_now[:5], "funny"))
     if instant:

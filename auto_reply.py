@@ -633,6 +633,16 @@ def agent_key(n=""):
     return txt.strip()
 
 
+def _on_ad(name):
+    """Kayitli addan on ad: ilk harfli sozcuk ('Tugba Guvenlik Tarsus' -> 'Tugba'). Bilinmiyorsa ''."""
+    ad = name.get("name") if isinstance(name, dict) else name
+    for w in (ad or "").split():
+        w = w.strip(".,;:!?()[]'\"")
+        if len(w) >= 2 and w[0].isalpha() and w[0].isupper():
+            return w[:30]
+    return ""
+
+
 def agent_reply(history, name=None, n=""):
     """Ajan (Hermes / OpenClaw) karsidakine Olcay adina cevap yazar. Hata veya sure asiminda None."""
     url = E.get(f"AR_AGENT{n}_URL", "").strip()
@@ -648,7 +658,9 @@ def agent_reply(history, name=None, n=""):
         "akisina uygun, kisa ve dogal bir cevap yaz; yukaridaki hitap kuralina uy. Kisi sakalasiyorsa ya da botu fark "
         "ettigini soyluyorsa kisa ve samimi karsilik ver, anlamsiz cumle kurma. Gecmisteki 'assistant' mesajlarinin "
         "bir kismini Olcay kendisi yazdi. "
-        "DIL KURALI: Kisi Turkce yazdiysa cevabin TAMAMEN Turkce olsun; tek bir Ingilizce kelime bile "
+        + (f"Kisinin on adi buyuk ihtimalle: {_on_ad(name)} (kayittaki diger sozcukler is yeri/sehir olabilir, "
+           "hitapta kullanma). " if _on_ad(name) else "")
+        + "DIL KURALI: Kisi Turkce yazdiysa cevabin TAMAMEN Turkce olsun; tek bir Ingilizce kelime bile "
         "kullanma (ornek: context yerine baglam/bilgi, update yerine guncelleme, ok yerine tamam). "
         "Gondermeden once cevabini kontrol et, Ingilizce sozcuk varsa Turkcesiyle degistir.") + link_info(history)
     msgs = [{"role": "system", "content": sys_text}]
@@ -764,6 +776,16 @@ def claim(msg_key):
         return True
     except Exception:
         return True
+
+
+def son_kendi_id(msgs):
+    """Sohbetteki son kendi mesajimizin kimligi (yoksa 'yok'): iki bot ayni anda ayni durumu gorur."""
+    own = [m for m in msgs if m.get("fromMe")]
+    if not own:
+        return "yok"
+    m = max(own, key=lambda m: float(m.get("timestamp") or 0))
+    mid = m.get("id")
+    return str(mid.get("_serialized") or mid.get("id") if isinstance(mid, dict) else mid)
 
 
 def last_incoming_id(msgs, fallback=""):
@@ -885,8 +907,14 @@ HATA_RE = _re.compile(
     r"\b40[1-3]\b|\b5\d\d (?:error|Internal|Bad Gateway|Service)|whoever runs the app|this isn.t your", _re.I | _re.M)
 
 
+# 2026-12-19: Hermes karsidakine "Tugba'nin mesaji geldi. Kiminle konustugunu bilmiyorum. Sana cevap vereyim mi?" yazdi
+META_RE = _re.compile(r"cevap vereyim mi|kiminle konuştuğunu|kiminle konustugunu|mesajı geldi|mesaji geldi|"
+                      r"(?:merhaba|selam|sayın)\s+olcay|sahibime|kullanıcıya|kullaniciya|ne yanıt vereyim|ne cevap vereyim|"
+                      r"şu an çalışıyorum|su an calisiyorum|yapay zeka asistan", _re.I)
+
+
 def hata_metni(text):
-    return bool(HATA_RE.search(text or ""))
+    return bool(HATA_RE.search(text or "") or META_RE.search(text or ""))
 
 
 def send_wa(chat, text):

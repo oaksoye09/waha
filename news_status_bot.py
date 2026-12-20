@@ -711,6 +711,7 @@ def is_gusholder_roundup(text: str) -> bool:
 
 
 X_PROXY_SLOTS = threading.BoundedSemaphore(int(os.getenv("X_PROXY_PARALLEL", "3")))
+IG_SLOTS = threading.BoundedSemaphore(int(os.getenv("IG_READER_PARALLEL", "1")))
 
 
 def fetch_x_profile(profile_url: str, source: str) -> list[Story]:
@@ -1325,7 +1326,9 @@ def fetch_instagram_profile(profile_url: str, source: str) -> list[Story]:
     if not reader:
         return []
     user = urlparse(profile_url).path.strip("/").split("/")[0]
-    response = requests.get(f"{reader}/ig/{user}", headers={"X-Api-Key": os.getenv("WAHA_API_KEY", "")}, timeout=60)
+    # 2026-12-20: okuyucu sayfalari tek tek acar; ayni anda 12 istek gelince cogu zaman asimina dusuyordu -> sirayla
+    with IG_SLOTS:
+        response = requests.get(f"{reader}/ig/{user}", headers={"X-Api-Key": os.getenv("WAHA_API_KEY", "")}, timeout=90)
     response.raise_for_status()
     found: list[Story] = []
     for post in response.json():

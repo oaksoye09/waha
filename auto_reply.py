@@ -778,7 +778,15 @@ def waha(path, payload=None, method=None):
         return json.load(r)
 
 
+# Bu kisilere Hermes/Claw/bot hic cevap yazmaz; kullanici kendisi yazar (2026-12-20).
+# Numaralar depoda tutulmaz: her makinenin .env dosyasinda AR_SUSTUR="905xxxxxxxxx,123@lid"
+# (telefon ve WhatsApp LID kimligi ayri ayri yazilir).
+SUSTUR = {x.strip().split("@")[0] for x in E.get("AR_SUSTUR", "").split(",") if x.strip()}
+
+
 def is_private(chat):
+    if bool(chat) and chat.split("@")[0] in SUSTUR:
+        return False
     return bool(chat) and chat.endswith(PRIVATE) and not chat.startswith("status@")
 
 

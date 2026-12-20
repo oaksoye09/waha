@@ -340,6 +340,15 @@ REACTION_WORDS = ("tepki çekti", "tepki çeken", "tepki yağdı", "tepki göste
                   "tartışma yarattı", "tartışma konusu", "tartışma başlattı", "beğeni topladı", "takdir topladı")
 
 
+
+def oncelik_sirasi(story: "Story") -> tuple:
+    """2026-12-20 kullanici: "Onceligimiz videolu haberler, komikler, viral olanlar; ama en oncelik komikler."
+    Sira: komik > viral > videolu > resimli."""
+    text = unicodedata.normalize("NFC", f"{story.title} {story.summary}").casefold()
+    viral = (getattr(story, "views", 0) or 0) >= VIRAL_X_VIEWS or any(
+        _contains_news_term(text, w) for w in VIRAL_WORDS + SOCIAL_VIRAL_WORDS)
+    return (is_funny_story(story), viral, bool(story.video_url), bool(story.image_url))
+
 def is_attack_story(story: Story) -> bool:
     """Silahli saldiri / vurulma haberi (kullanici 2026-12-19: bunlar hemen paylasilir)."""
     text = unicodedata.normalize("NFC", f"{story.title} {story.summary}").casefold()
@@ -2883,13 +2892,14 @@ def main_once(args: argparse.Namespace) -> int:
     funny_now = []
     if FUNNY_IMMEDIATE and not too_soon(last_instant_post(state_path), "FUNNY_MIN_INTERVAL_MINUTES"):
         funny_now = [story for story in novel if is_funny_story(story) and score_of(story) >= FUNNY_MIN_SCORE]
-        funny_now.sort(key=lambda item: (bool(item.video_url), score_of(item), item.score), reverse=True)
+        funny_now.sort(key=lambda item: (oncelik_sirasi(item), score_of(item), item.score), reverse=True)
     # 2026-12-19 kullanici: "silahli saldiri haberlerini hemen paylas, bu tarz olanlari" (23 Derece: Ankara pastane
     # saldirisi videosu). Silahli saldiri/vurulma haberleri tum sayaclari atlar; iki saldiri paylasimi arasi en az
     # ATTACK_MIN_INTERVAL_MINUTES (30 dk); diger sayaclari sifirlamaz (anlik kayit).
     saldiri_now = []
     if not funny_now and not too_soon(last_instant_post(state_path), "ATTACK_MIN_INTERVAL_MINUTES"):
-        saldiri_now = [story for story in novel if is_attack_story(story)]
+        # 2026-12-20 kullanici: "silahli vurma VIDEOSU varsa aniden paylas; videosuz silahli haberler normal saatinde"
+        saldiri_now = [story for story in novel if is_attack_story(story) and story.video_url]
         saldiri_now.sort(key=lambda item: (bool(item.video_url), bool(item.image_url), score_of(item), item.score), reverse=True)
         funny_now = saldiri_now
     gap_blocked = too_soon(last_posted, "ANY_POST_MIN_GAP_MINUTES")
@@ -2903,7 +2913,7 @@ def main_once(args: argparse.Namespace) -> int:
         instant = [story for story in novel
                    if story not in funny_now and (is_instant_social(story) or (EMERGENCY_IMMEDIATE and is_breaking(story)))
                    and score_of(story) >= INSTANT_MIN_SCORE]
-        instant.sort(key=lambda item: (bool(item.video_url), score_of(item), item.score), reverse=True)
+        instant.sort(key=lambda item: (oncelik_sirasi(item), score_of(item), item.score), reverse=True)
     due_kinds = set()
     for kind, env_name in KIND_INTERVAL_ENV.items():
         if gap_blocked:
@@ -2921,7 +2931,7 @@ def main_once(args: argparse.Namespace) -> int:
         if story not in instant and story not in funny_now and kind in due_kinds and score_of(story) >= NORMAL_MIN_SCORE and not (kind == "other" and normal_story_too_young(story)):
             by_kind[kind].append(story)
     for kind in by_kind:
-        by_kind[kind].sort(key=lambda item: (bool(item.video_url), score_of(item), item.score), reverse=True)
+        by_kind[kind].sort(key=lambda item: (oncelik_sirasi(item), score_of(item), item.score), reverse=True)
     # Kept for the code below: X videos, then breaking RSS, then other RSS (user's order)
     priority = by_kind["x_video"]
     breaking = by_kind["breaking"]

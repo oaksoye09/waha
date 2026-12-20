@@ -438,7 +438,9 @@ def quake_already_posted(state_path: str, story: Story) -> bool:
     # Ayni buyukluk + ayni yer (il/ilce adi haberde geciyor) 7 gun icinde = ayni deprem; yer bilinmiyorsa 3 saat
     return any(abs(item.get("m", 0) - mag) <= 0.15 and (
         (now - item.get("t", 0) < 7 * 86400 and any(_contains_news_term(text, w) for w in item.get("y", [])))
-        or (not item.get("y") and now - item.get("t", 0) < 3 * 3600)) for item in kayit)
+        or (not item.get("y") and now - item.get("t", 0) < 3 * 3600)
+        # 2026-12-20 kullanici: Van 5,7 depremi 05:45'te ve 19:xx'te iki kez paylasildi -> ayni buyukluk 48 saat icinde ayni deprem
+        or now - item.get("t", 0) < 48 * 3600) for item in kayit)
 
 
 def deprem_takip_haberi(state_path: str, story: Story) -> bool:

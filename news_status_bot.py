@@ -441,6 +441,23 @@ def quake_already_posted(state_path: str, story: Story) -> bool:
         or (not item.get("y") and now - item.get("t", 0) < 3 * 3600)) for item in kayit)
 
 
+def deprem_takip_haberi(state_path: str, story: Story) -> bool:
+    """2026-12-20 kullanici: "Deprem haberini birkac kez paylasmissin." Son 24 saatte bir deprem paylasildiysa,
+    'deprem' gecen diger haberler (ayni depremin ardindan gelen aciklama, hasar, fay yorumu, panik, konut, baska
+    ulkedeki deprem vb.) paylasilmaz. Yeni ve buyuk bir deprem (daha once kaydedilmemis) bunun disindadir."""
+    text = _text_of(story)
+    if not _contains_news_term(text, "deprem"):
+        return False
+    try:
+        with open(state_path + ".deprem", encoding="utf-8") as file:
+            kayit = json.load(file)
+    except (OSError, ValueError):
+        kayit = []
+    if not any(time.time() - item.get("t", 0) < 24 * 3600 for item in kayit):
+        return False
+    return not (is_big_quake(story) and not quake_already_posted(state_path, story))
+
+
 def save_quake(state_path: str, story: Story) -> None:
     try:
         with open(state_path + ".deprem", encoding="utf-8") as file:
@@ -2885,6 +2902,10 @@ def main_once(args: argparse.Namespace) -> int:
         return scores[id(item)]
 
     novel.sort(key=lambda item: (queue_rank(item), story_priority(item), item.score, item.published), reverse=True)
+    _onceki = len(novel)
+    novel = [story for story in novel if not deprem_takip_haberi(state_path, story)]   # 2026-12-20 ayni deprem tekrar
+    if len(novel) != _onceki:
+        log(f"{_onceki - len(novel)} follow-up earthquake stories skipped (an earthquake was posted in the last 24h)")
     # User's rule (2026-12-08, evening): three separate timers, each counted from this bot's last
     # post of the same kind: X videos 4h15m, breaking RSS 5h15m, other RSS 6h15m.
     # Any two posts stay ANY_POST_MIN_GAP_MINUTES apart; other RSS also keeps

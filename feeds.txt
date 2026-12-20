@@ -40,6 +40,24 @@ https://x.com/piyasaottoman1k?s=20
 https://x.com/anindanet?s=20
 https://x.com/jargonmedya?s=20
 https://x.com/dunyasalbilim?s=20
+https://x.com/polisplatform
+# Instagram haber sayfalari (kullanici: X sayfalarinin hemen altinda dursun, 2026-12-20); karttaki okuyucuyla okunur
+https://www.instagram.com/adana.olay/
+https://www.instagram.com/adanamasasi/
+https://www.instagram.com/adanadanevar/
+https://www.instagram.com/son_dakika_haber_adana/
+https://www.instagram.com/kiniktv/
+https://www.instagram.com/adana24com/
+https://www.instagram.com/ceyhunozer01/
+https://www.instagram.com/adana.haberleri/
+https://www.instagram.com/adanasonhaber/
+https://www.instagram.com/adanaanlik/
+https://www.instagram.com/adana.haber.ajansi/
+https://www.instagram.com/adanahaber/
+https://www.instagram.com/adanasondakikahaber/
+https://www.instagram.com/adanahaberci01/
+https://www.instagram.com/adanadaoldu/
+https://www.instagram.com/asayisberkemal34_/
 https://www.trthaber.com/sondakika.rss
 https://www.cnnturk.com/feed/rss/all/news
 https://www.milliyet.com.tr/rss/rssnew/sondakikarss.xml
@@ -115,21 +133,3 @@ https://www.krttv.com.tr/rss
 https://www.posta.com.tr/rss
 https://www.kamudanhaber.net/rss
 
-# Instagram Adana haber sayfalari (kullanici 2026-12-19); PC'deki giris yapmis okuyucu servisiyle okunur
-https://www.instagram.com/adana.olay/
-https://www.instagram.com/adanamasasi/
-https://www.instagram.com/adanadanevar/
-https://www.instagram.com/son_dakika_haber_adana/
-https://www.instagram.com/kiniktv/
-https://www.instagram.com/adana24com/
-https://www.instagram.com/ceyhunozer01/
-https://www.instagram.com/adana.haberleri/
-https://www.instagram.com/adanasonhaber/
-https://www.instagram.com/adanaanlik/
-https://www.instagram.com/adana.haber.ajansi/
-https://www.instagram.com/adanahaber/
-https://www.instagram.com/adanasondakikahaber/
-https://www.instagram.com/adanahaberci01/
-https://www.instagram.com/adanadaoldu/
-https://x.com/polisplatform
-https://www.instagram.com/asayisberkemal34_/

@@ -1103,3 +1103,9 @@ Anlık paylaşım sırası: 1) başlığında/metninde gülen emoji (😂🤣�
 ## Silahlı saldırı haberleri (2026-12-19)
 
 Kullanıcı: "Silahlı saldırı haberlerini hemen paylaş, bu tarz olanları." Silahlı saldırı, kurşunlama, ateş açma, vurulma haberleri hiçbir sayacı beklemeden hemen paylaşılır (videolu olan önce). İki saldırı paylaşımı arasında en az 30 dakika olur (`ATTACK_MIN_INTERVAL_MINUTES`). Bu paylaşımlar normal sayaçları sıfırlamaz.
+
+## Silahlı vurma VİDEOSU ve öncelik sırası (2026-12-20)
+
+Kullanıcı: "Silahlı vurma videosu varsa sadece onu aniden paylaş; videosuz silahlı haberleri normal saati gelince paylaş." Artık yalnız **videosu olan** silahlı saldırı/vurulma haberleri sayaç beklemeden hemen paylaşılır (aralarında en az 30 dk). Videosuz silahlı haberler normal sıralarını bekler.
+
+Kullanıcı: "Önceliğimiz videolu haberler, komikler, viral olanlar; ama en öncelik komikler." Anlık ve normal sıralamada her haber şu sırayla dizilir: **1) komik, 2) viral, 3) videolu, 4) resimli**; aynı seviyede olanlar önem puanına göre. Komik bir haber ile silahlı video aynı anda varsa önce komik haber gider, silahlı video bir sonraki turda gider. (Kod: `oncelik_sirasi()`, `saldiri_now` yalnız `video_url` olanlar.)

@@ -38,9 +38,12 @@ ESKI_ONEKLER = ("🤖", "🪽", "🔴")  # 2026-12-17 Hermes oneki 🔴; eski �
 # Claw = hayvanlar. Insanlarin kendi mesajina koydugu yuz/el/kalp simgeleri bilerek yok (senin mesajin bot sanilmasin).
 HERMES_SIMGELER = tuple("🔴🔥🌹🍒🍓🌺🎈🍎🌸🌻🌼🌷🍀🌵🌴🍁🍄🌈🌙🌟💫🌊💎🎀🎁🎨🎯🎲🎸🎺🎻🥁🏆🏅🚀🛸🪐🌍🍇🍉🍋🍑🥝🍍🥥🍩🍪🧁🍭🍬🍵🧩🪁🔮🧿💡🔔📚🌋🗻🎆🎇🧸🪄🪅🫧🌀🍊🌽🥕🎠🎡🏵🪻🪷")
 CLAW_SIMGELER = tuple("🦞🦀🦂🐙🦑🐠🐚🦈🐳🐬🐟🐡🦐🦭🐢🦎🐊🐍🐉🦖🦕🐝🦋🐞🦗🐌🐛🦜🦚🦩🦉🦅🐧🐥🦆🦢🐸🐼🐨🐯🦁🐻🦊🐺🐱🐶🐰🐹🐭🦔🦦🦥🦘🦒🐘🦏🦛🐪🦓🦄🐴🐮🐷🐵🦍🪼🦫")
-assert not set(HERMES_SIMGELER) & set(CLAW_SIMGELER)
+# 2026-12-21 kullanici: 🍋 limon ikisinde de sirasi gelince cikabilsin (ortak simge); sahiplik 'Claw:' adindan anlasilir
+ORTAK_SIMGELER = ("🍋",)
+CLAW_SIMGELER = CLAW_SIMGELER + ORTAK_SIMGELER
+assert not (set(HERMES_SIMGELER) & set(CLAW_SIMGELER)) - set(ORTAK_SIMGELER)
 _SON_SIMGELER = []  # ard arda ayni simge gelmesin
-TUM_ONEKLER = ESKI_ONEKLER + HERMES_SIMGELER + CLAW_SIMGELER
+TUM_ONEKLER = ESKI_ONEKLER + HERMES_SIMGELER + tuple(x for x in CLAW_SIMGELER if x not in HERMES_SIMGELER)
 
 
 def _sabit_onek():
@@ -48,7 +51,8 @@ def _sabit_onek():
 
 
 def _claw_onek(p):
-    return (p or "").strip().startswith(CLAW_SIMGELER)
+    p = (p or "").strip()
+    return "Claw:" in p[:15] or (p.startswith(CLAW_SIMGELER) and not p.startswith(ORTAK_SIMGELER))
 
 
 def _rastgele(p):
@@ -1039,7 +1043,7 @@ def sohbet_sahibi(msgs):
         if now - float(m.get("timestamp") or 0) > SAHIP_SURE:
             return None
         b = (m.get("body") or "").strip()
-        if b.startswith(CLAW_SIMGELER):
+        if "Claw:" in b[:15] or (b.startswith(CLAW_SIMGELER) and not b.startswith(ORTAK_SIMGELER)):
             return "claw"
         if is_bot_text(b):
             return "hermes"

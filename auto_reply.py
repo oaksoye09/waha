@@ -682,6 +682,26 @@ def son_yazdiklari(history):
     return " / ".join(f'"{t[:200]}"' for t in reversed(out[:4])) or '""'
 
 
+# 2026-12-21 kullanici: "Claw Ingilizce karisik Turkce yazdi" -> dusunen modelin ic dusuncesi cevaptan ayiklanir.
+_DUSUNCE_BAS = _re.compile(r"^\s*(the user|user is|user's|i should|i need|i will|i'll|let me|okay[,.]|ok[,.] so|so the|"
+                          r"kullan[ıi]c[ıi][, ]|kullan[ıi]c[ıi]n[ıi]n)", _re.I)
+_EN = {"the", "is", "i", "should", "that", "they", "it", "to", "and", "user", "about", "me", "something", "like",
+       "they're", "it's", "i'm", "with", "this", "be", "a", "of", "acknowledge", "respond", "reply"}
+
+
+def _ingilizce(s):
+    w = _re.findall(r"[a-zA-Z']+", s.lower())
+    return len(w) >= 6 and sum(x in _EN for x in w) / len(w) > 0.25
+
+
+def dusunce_ayikla(t):
+    t = _re.sub(r"(?is)<think>.*?</think>", "", t or "").strip()
+    p = [x.strip() for x in _re.split(r"\n\s*\n", t) if x.strip()]
+    while len(p) > 1 and (_DUSUNCE_BAS.match(p[0]) or _ingilizce(p[0])):
+        p.pop(0)
+    return "\n\n".join(p)
+
+
 def agent_reply(history, name=None, n=""):
     """Ajan (Hermes / OpenClaw) karsidakine Olcay adina cevap yazar. Hata veya sure asiminda None."""
     url = E.get(f"AR_AGENT{n}_URL", "").strip()
@@ -735,16 +755,18 @@ def agent_reply(history, name=None, n=""):
     headers = {"Content-Type": "application/json", "Authorization": "Bearer " + agent_key(n),
                "x-openclaw-message-channel": "whatsapp"}
     t0 = time.time()
+    # 2026-12-21 kullanici: "Claw hep hata veriyor" (dusunen model ~50 sn) -> Claw icin daha uzun bekleme
+    sure = int(E.get(f"AR_AGENT{n}_TIMEOUT") or (100 if n == "2" else AGENT_TIMEOUT))
     # 2026-12-18 kullanici: hata/bakiye metni gelirse baska saglikli modelle tekrar (OmniRoute her denemede baska
     # saglayici secebilir); 3 denemede de olmazsa None -> zincirde siradaki (Claw / hizli model sirasi).
     for deneme in range(3):
         try:
-            with urllib.request.urlopen(urllib.request.Request(url, body, headers), timeout=AGENT_TIMEOUT) as r:
-                out = json.load(r)["choices"][0]["message"]["content"].strip()
+            with urllib.request.urlopen(urllib.request.Request(url, body, headers), timeout=sure) as r:
+                out = dusunce_ayikla(json.load(r)["choices"][0]["message"]["content"])
             # Kullanici 2026-12-15: ajanin hata mesaji ("rejected your API key", "HTTP 401"...) kisiye gitmesin.
             if hata_metni(out):
                 log(f"ajan hata metni dondurdu, gonderilmedi, tekrar deneniyor ({model}, {deneme + 1}/3): {out[:60]!r}")
-                if time.time() - t0 > AGENT_TIMEOUT:
+                if time.time() - t0 > sure:
                     return None
                 continue
             log(f"ajan cevap yazdi ({model}, {time.time() - t0:.0f} sn)")

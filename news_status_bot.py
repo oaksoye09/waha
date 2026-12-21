@@ -215,7 +215,7 @@ def story_priority(story: Story) -> int:
 
 
 # User's rule (2026-12-08, night): other RSS every 6h15m wherever the bot runs
-os.environ.setdefault("MIN_POST_INTERVAL_MINUTES", "375")
+os.environ.setdefault("MIN_POST_INTERVAL_MINUTES", "435")
 # Breaking news no longer skips the interval; set to "true" to post verified emergencies at once again
 EMERGENCY_IMMEDIATE = os.getenv("EMERGENCY_IMMEDIATE", "false").lower() == "true"  # user 2026-12-14: only special days go out at once
 # User's rule (2026-12-08, night): each kind of story has its own timer, counted from this
@@ -238,7 +238,7 @@ os.environ.setdefault("ATTACK_MIN_INTERVAL_MINUTES", "135")   # 2026-12-21 kulla
 ATTACK_WORDS = ("silahlı saldırı", "silahla vuruldu", "silahla vurdu", "kurşunlandı", "kurşun yağdırdı", "ateş açtı",
                 "ateş açıldı", "silahlı kavga", "pompalı tüfek", "tabancayla", "vurularak", "silahla yaralandı")
 # Text-only breaking posts (no image or video) keep at least this gap from the last post
-os.environ.setdefault("BREAKING_TEXT_MIN_INTERVAL_MINUTES", "30")
+os.environ.setdefault("BREAKING_TEXT_MIN_INTERVAL_MINUTES", "375")
 # A normal post waits at least this long after any post (also after an emergency one)
 os.environ.setdefault("NORMAL_AFTER_ANY_POST_MINUTES", "135")
 BREAKING_MAX_AGE_MINUTES = int(os.getenv("BREAKING_MAX_AGE_MINUTES", "30"))

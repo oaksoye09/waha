@@ -215,7 +215,7 @@ def story_priority(story: Story) -> int:
 
 
 # User's rule (2026-12-08, night): other RSS every 6h15m wherever the bot runs
-os.environ.setdefault("MIN_POST_INTERVAL_MINUTES", "375")
+os.environ.setdefault("MIN_POST_INTERVAL_MINUTES", "435")
 # Breaking news no longer skips the interval; set to "true" to post verified emergencies at once again
 EMERGENCY_IMMEDIATE = os.getenv("EMERGENCY_IMMEDIATE", "false").lower() == "true"  # user 2026-12-14: only special days go out at once
 # User's rule (2026-12-08, night): each kind of story has its own timer, counted from this
@@ -223,22 +223,22 @@ EMERGENCY_IMMEDIATE = os.getenv("EMERGENCY_IMMEDIATE", "false").lower() == "true
 #   X page stories with a video ("important"): every 4h15m
 #   breaking RSS news: every 5h15m
 #   other RSS (and X posts without a video): every 6h15m (MIN_POST_INTERVAL_MINUTES)
-os.environ.setdefault("X_VIDEO_INTERVAL_MINUTES", "195")
-os.environ.setdefault("BREAKING_RSS_INTERVAL_MINUTES", "255")
+os.environ.setdefault("X_VIDEO_INTERVAL_MINUTES", "255")
+os.environ.setdefault("BREAKING_RSS_INTERVAL_MINUTES", "315")
 # Any two posts stay at least this far apart, whatever their kind, so the Status is not flooded
 # (user, 2026-12-08 night: 3h15m, raised from 30 min - too many Status posts)
-os.environ.setdefault("ANY_POST_MIN_GAP_MINUTES", "135")
+os.environ.setdefault("ANY_POST_MIN_GAP_MINUTES", "195")
 # User's priority posts (X funny/viral/violent videos, "went viral" news) skip the 2h15m wait
 # but keep at least this gap so the Status is not flooded
 # User's rule (2026-12-08, night): instant posts are back; two instant posts stay 3h15m apart
 # (raised from 2h15m: too many WhatsApp Status posts)
-os.environ.setdefault("PRIORITY_MIN_INTERVAL_MINUTES", "135")
+os.environ.setdefault("PRIORITY_MIN_INTERVAL_MINUTES", "195")
 # 2026-12-19 kullanici: silahli saldiri haberleri hemen; iki saldiri paylasimi arasi en az 30 dk
-os.environ.setdefault("ATTACK_MIN_INTERVAL_MINUTES", "135")   # 2026-12-21 kullanici: 2 saat 15 dk
+os.environ.setdefault("ATTACK_MIN_INTERVAL_MINUTES", "195")   # 2026-12-21 kullanici: 3 saat 15 dk
 ATTACK_WORDS = ("silahlı saldırı", "silahla vuruldu", "silahla vurdu", "kurşunlandı", "kurşun yağdırdı", "ateş açtı",
                 "ateş açıldı", "silahlı kavga", "pompalı tüfek", "tabancayla", "vurularak", "silahla yaralandı")
 # Text-only breaking posts (no image or video) keep at least this gap from the last post
-os.environ.setdefault("BREAKING_TEXT_MIN_INTERVAL_MINUTES", "315")
+os.environ.setdefault("BREAKING_TEXT_MIN_INTERVAL_MINUTES", "375")
 # A normal post waits at least this long after any post (also after an emergency one)
 os.environ.setdefault("NORMAL_AFTER_ANY_POST_MINUTES", "135")
 BREAKING_MAX_AGE_MINUTES = int(os.getenv("BREAKING_MAX_AGE_MINUTES", "30"))
@@ -358,7 +358,7 @@ def oncelik_sirasi(story: "Story") -> tuple:
     return (is_funny_story(story), viral, bool(story.video_url), bool(story.image_url))
 
 # 2026-12-21 kullanici: "Hindistan haberi gorursen X'te hemen paylas." Yalniz X kaynakli haberler.
-os.environ.setdefault("INDIA_MIN_INTERVAL_MINUTES", "135")
+os.environ.setdefault("INDIA_MIN_INTERVAL_MINUTES", "195")
 INDIA_STEMS = ("hindistan", "hintli", "yeni delhi", "mumbai", "bollywood")
 
 
@@ -544,7 +544,7 @@ INSTANT_MIN_SCORE = int(os.getenv("INSTANT_MIN_SCORE", "75"))
 # FUNNY_MIN_INTERVAL_MINUTES (3h15m) apart; funny ones skip the other timers; none reset the other timers.
 FUNNY_IMMEDIATE = os.getenv("FUNNY_IMMEDIATE", "true").lower() == "true"
 FUNNY_MIN_SCORE = int(os.getenv("FUNNY_MIN_SCORE", "60"))
-os.environ.setdefault("FUNNY_MIN_INTERVAL_MINUTES", "135")
+os.environ.setdefault("FUNNY_MIN_INTERVAL_MINUTES", "195")
 
 
 def is_animal_video(story: Story) -> bool:
@@ -2904,10 +2904,10 @@ def main_once(args: argparse.Namespace) -> int:
     # 2026-12-20 kullanici: "5 ustu depremleri hemen paylas" - tum sayaclari ve aralik kurallarini atlar.
     # Ayni deprem (ayni buyukluk ve yer, 7 gun icinde) AFAD'dan ve haber sitesinden iki kez paylasilmaz.
     # 2026-12-21 kullanici: hemen paylasilanlar (deprem, komik/hayvan, silahli saldiri videosu, Hindistan, viral)
-    # onceki HERHANGI bir paylasimdan (normal haber dahil) en az 2 saat 15 dk sonra gider
-    os.environ.setdefault("DEPREM_MIN_INTERVAL_MINUTES", "135")
+    # kendi aralarinda en az 3 saat 15 dk; 3s15dk genel beklemeye takilmaz
+    os.environ.setdefault("DEPREM_MIN_INTERVAL_MINUTES", "195")
     depremler = [story for story in novel if is_big_quake(story) and not quake_already_posted(state_path, story)]
-    if depremler and too_soon(last_posted, "DEPREM_MIN_INTERVAL_MINUTES"):
+    if depremler and too_soon(last_instant_post(state_path), "DEPREM_MIN_INTERVAL_MINUTES"):
         log(f"{len(depremler)} big earthquake stories wait: last instant post under 2h15m ago")
         depremler = []
     if depremler:
@@ -2952,7 +2952,7 @@ def main_once(args: argparse.Namespace) -> int:
     # Any two posts stay ANY_POST_MIN_GAP_MINUTES apart; other RSS also keeps
     # NORMAL_AFTER_ANY_POST_MINUTES (2h15m) after any post.
     funny_now = []
-    if FUNNY_IMMEDIATE and not too_soon(last_posted, "FUNNY_MIN_INTERVAL_MINUTES"):
+    if FUNNY_IMMEDIATE and not too_soon(last_instant_post(state_path), "FUNNY_MIN_INTERVAL_MINUTES"):
         funny_now = [story for story in novel if is_funny_story(story) and score_of(story) >= FUNNY_MIN_SCORE]
         # 2026-12-21: komik/hayvanli olanlarda once videolular
         funny_now.sort(key=lambda item: (bool(item.video_url), oncelik_sirasi(item), score_of(item), item.score), reverse=True)
@@ -2960,7 +2960,7 @@ def main_once(args: argparse.Namespace) -> int:
     # saldirisi videosu). Silahli saldiri/vurulma haberleri tum sayaclari atlar; iki saldiri paylasimi arasi en az
     # ATTACK_MIN_INTERVAL_MINUTES (2026-12-21: 2 saat 15 dk); diger sayaclari sifirlamaz (anlik kayit).
     saldiri_now = []
-    if not funny_now and not too_soon(last_posted, "ATTACK_MIN_INTERVAL_MINUTES"):
+    if not funny_now and not too_soon(last_instant_post(state_path), "ATTACK_MIN_INTERVAL_MINUTES"):
         # 2026-12-20 kullanici: "silahli vurma VIDEOSU varsa aniden paylas; videosuz silahli haberler normal saatinde"
         saldiri_now = [story for story in novel if is_attack_story(story) and story.video_url]
         saldiri_now.sort(key=lambda item: (bool(item.video_url), bool(item.image_url), score_of(item), item.score), reverse=True)
@@ -2968,7 +2968,7 @@ def main_once(args: argparse.Namespace) -> int:
     # 2026-12-21 kullanici: X'teki Hindistan haberleri tum sayaclari atlar; son anlik paylasimdan en az
     # INDIA_MIN_INTERVAL_MINUTES (kullanici: 2 saat 15 dk) sonra
     hindistan_now = []
-    if not funny_now and not too_soon(last_posted, "INDIA_MIN_INTERVAL_MINUTES"):
+    if not funny_now and not too_soon(last_instant_post(state_path), "INDIA_MIN_INTERVAL_MINUTES"):
         hindistan_now = [story for story in novel if is_india_x_story(story)]
         hindistan_now.sort(key=lambda item: (bool(item.video_url), bool(item.image_url), score_of(item), item.score), reverse=True)
         funny_now = hindistan_now
@@ -2977,7 +2977,7 @@ def main_once(args: argparse.Namespace) -> int:
     # news skip the kind timers, need score >= INSTANT_MIN_SCORE, stay PRIORITY_MIN_INTERVAL_MINUTES
     # (3h15m) after the last instant post, and do not reset the kind timers.
     instant = []
-    if not funny_now and not too_soon(last_posted, "PRIORITY_MIN_INTERVAL_MINUTES"):
+    if not funny_now and not too_soon(last_instant_post(state_path), "PRIORITY_MIN_INTERVAL_MINUTES"):
         instant = [story for story in novel
                    if story not in funny_now and (is_instant_social(story) or (EMERGENCY_IMMEDIATE and is_breaking(story)))
                    and score_of(story) >= INSTANT_MIN_SCORE]

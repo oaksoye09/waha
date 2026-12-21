@@ -1361,6 +1361,11 @@ def wa_event(ev):
         if (last and last.get("fromMe")) or sahip_donus_bekle(again) is None:
             log("cevap hazirlanirken sohbete yazilmis; cevap gonderilmedi")
             return False
+        # 2026-12-22: sure 5 sn'ye indi; hazirlanirken kisi yeni mesaj attiysa bu cevap atilir, yeni mesajin
+        # kendi turu ikisine birden tek cevap yazar (yoksa ikinci mesaj cevapsiz kaliyordu).
+        if last and msgs and last_incoming_id(again, "") != last_incoming_id(msgs, ""):
+            log("hazirlanirken yeni mesaj geldi; ikisine birden cevap yazilacak")
+            return False
         send_wa(reply_to, txt)
     chats.incoming("wa:" + key, send, reply_wait())
 

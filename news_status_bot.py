@@ -357,6 +357,17 @@ def oncelik_sirasi(story: "Story") -> tuple:
         _contains_news_term(text, w) for w in VIRAL_WORDS + SOCIAL_VIRAL_WORDS)
     return (is_funny_story(story), viral, bool(story.video_url), bool(story.image_url))
 
+# 2026-12-21 kullanici: "Hindistan haberi gorursen X'te hemen paylas." Yalniz X kaynakli haberler.
+INDIA_STEMS = ("hindistan", "hintli", "yeni delhi", "mumbai", "bollywood")
+
+
+def is_india_x_story(story: Story) -> bool:
+    if "x.com/" not in (story.source or "") and "x.com/" not in (story.link or ""):
+        return False
+    text = unicodedata.normalize("NFC", f"{story.title} {story.summary}").casefold()
+    return any(re.search(r"(?<!\w)" + re.escape(s), text) for s in INDIA_STEMS)
+
+
 def is_attack_story(story: Story) -> bool:
     """Silahli saldiri / vurulma haberi (kullanici 2026-12-19: bunlar hemen paylasilir)."""
     text = unicodedata.normalize("NFC", f"{story.title} {story.summary}").casefold()
@@ -2947,6 +2958,12 @@ def main_once(args: argparse.Namespace) -> int:
         saldiri_now = [story for story in novel if is_attack_story(story) and story.video_url]
         saldiri_now.sort(key=lambda item: (bool(item.video_url), bool(item.image_url), score_of(item), item.score), reverse=True)
         funny_now = saldiri_now
+    # 2026-12-21 kullanici: X'teki Hindistan haberleri tum sayaclari atlar (iki anlik paylasim arasi en az 30 dk)
+    hindistan_now = []
+    if not funny_now and not too_soon(last_instant_post(state_path), "ATTACK_MIN_INTERVAL_MINUTES"):
+        hindistan_now = [story for story in novel if is_india_x_story(story)]
+        hindistan_now.sort(key=lambda item: (bool(item.video_url), bool(item.image_url), score_of(item), item.score), reverse=True)
+        funny_now = hindistan_now
     gap_blocked = too_soon(last_posted, "ANY_POST_MIN_GAP_MINUTES")
     if gap_blocked and not funny_now:
         return 0
@@ -3004,6 +3021,9 @@ def main_once(args: argparse.Namespace) -> int:
     if saldiri_now:
         log(f"{len(saldiri_now)} armed-attack stories; posting at once")
         batches.append((saldiri_now[:5], True))
+    elif hindistan_now:
+        log(f"{len(hindistan_now)} India stories from X; posting at once")
+        batches.append((hindistan_now[:5], True))
     elif funny_now:
         log(f"{len(funny_now)} funny/laughing-emoji stories; posting at once")
         batches.append((funny_now[:5], "funny"))

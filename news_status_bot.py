@@ -234,7 +234,7 @@ os.environ.setdefault("ANY_POST_MIN_GAP_MINUTES", "195")
 # (raised from 2h15m: too many WhatsApp Status posts)
 os.environ.setdefault("PRIORITY_MIN_INTERVAL_MINUTES", "195")
 # 2026-12-19 kullanici: silahli saldiri haberleri hemen; iki saldiri paylasimi arasi en az 30 dk
-os.environ.setdefault("ATTACK_MIN_INTERVAL_MINUTES", "30")
+os.environ.setdefault("ATTACK_MIN_INTERVAL_MINUTES", "135")   # 2026-12-21 kullanici: 2 saat 15 dk
 ATTACK_WORDS = ("silahlı saldırı", "silahla vuruldu", "silahla vurdu", "kurşunlandı", "kurşun yağdırdı", "ateş açtı",
                 "ateş açıldı", "silahlı kavga", "pompalı tüfek", "tabancayla", "vurularak", "silahla yaralandı")
 # Text-only breaking posts (no image or video) keep at least this gap from the last post
@@ -2952,7 +2952,7 @@ def main_once(args: argparse.Namespace) -> int:
         funny_now.sort(key=lambda item: (bool(item.video_url), oncelik_sirasi(item), score_of(item), item.score), reverse=True)
     # 2026-12-19 kullanici: "silahli saldiri haberlerini hemen paylas, bu tarz olanlari" (23 Derece: Ankara pastane
     # saldirisi videosu). Silahli saldiri/vurulma haberleri tum sayaclari atlar; iki saldiri paylasimi arasi en az
-    # ATTACK_MIN_INTERVAL_MINUTES (30 dk); diger sayaclari sifirlamaz (anlik kayit).
+    # ATTACK_MIN_INTERVAL_MINUTES (2026-12-21: 2 saat 15 dk); diger sayaclari sifirlamaz (anlik kayit).
     saldiri_now = []
     if not funny_now and not too_soon(last_instant_post(state_path), "ATTACK_MIN_INTERVAL_MINUTES"):
         # 2026-12-20 kullanici: "silahli vurma VIDEOSU varsa aniden paylas; videosuz silahli haberler normal saatinde"

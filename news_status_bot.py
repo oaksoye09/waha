@@ -2855,6 +2855,11 @@ def main_once(args: argparse.Namespace) -> int:
     novel = []
     for story in choices:
         fingerprint = story_fingerprint(story)
+        # 2026-12-21 kullanici: Van'da yeni 5.4 deprem, dunku 5.7 "ayni haber" sanildi. Yeni (daha once
+        # kaydedilmemis) buyuk deprem benzer basliga ragmen elenmez; ayni deprem quake_already_posted ile ayiklanir.
+        if is_big_quake(story) and not quake_already_posted(state_path, story):
+            novel.append(story)
+            continue
         if any(headline_similarity(fingerprint, old) >= 0.65 for old in posted_headlines):
             log(f"suppressing same-news alternate link: source={story.source}; media={'video' if story.video_url else 'image' if story.image_url else 'text'}")
             continue

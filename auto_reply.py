@@ -751,13 +751,14 @@ def agent_reply(history, name=None, n=""):
 
 
 def agent_chain(history, name=None):
-    """Once 1. ajan (Hermes); cevap veremezse 2. ajan (OpenClaw). Ilk dolu cevap onekiyle doner."""
-    t = agent_reply(history, name, "")
-    if t:
-        return bot_prefix() + t
-    t = agent_reply(history, name, "2")
-    if t:
-        return _rastgele(E.get("AR_AGENT2_PREFIX", CLAW_PREFIX)) + t
+    """2026-12-21 kullanici: "Claw mesaj atmaz oldu" -> ilk sirayi her cevapta rastgele sec (Hermes ya da Claw);
+    o cevap veremezse digeri yazar. Ilk dolu cevap onekiyle doner."""
+    sira = [("", None), ("2", E.get("AR_AGENT2_PREFIX", CLAW_PREFIX))]
+    random.shuffle(sira)
+    for n, onek in sira:
+        t = agent_reply(history, name, n)
+        if t:
+            return (bot_prefix() if n == "" else _rastgele(onek)) + t
     return None
 
 

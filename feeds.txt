@@ -42,6 +42,7 @@ https://x.com/jargonmedya?s=20
 https://x.com/dunyasalbilim?s=20
 https://x.com/polisplatform
 https://x.com/hvmhaber?s=20
+https://x.com/neoldu?s=20
 # Instagram haber sayfalari (kullanici: X sayfalarinin hemen altinda dursun, 2026-12-20); karttaki okuyucuyla okunur
 https://www.instagram.com/adana.olay/
 https://www.instagram.com/adanamasasi/

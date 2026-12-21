@@ -2903,10 +2903,11 @@ def main_once(args: argparse.Namespace) -> int:
         novel = [story for story in novel if story not in martyrs]
     # 2026-12-20 kullanici: "5 ustu depremleri hemen paylas" - tum sayaclari ve aralik kurallarini atlar.
     # Ayni deprem (ayni buyukluk ve yer, 7 gun icinde) AFAD'dan ve haber sitesinden iki kez paylasilmaz.
-    # 2026-12-21 kullanici: hemen paylasilanlar (deprem dahil) arasi en az 2 saat 15 dk
+    # 2026-12-21 kullanici: hemen paylasilanlar (deprem, komik/hayvan, silahli saldiri videosu, Hindistan, viral)
+    # onceki HERHANGI bir paylasimdan (normal haber dahil) en az 2 saat 15 dk sonra gider
     os.environ.setdefault("DEPREM_MIN_INTERVAL_MINUTES", "135")
     depremler = [story for story in novel if is_big_quake(story) and not quake_already_posted(state_path, story)]
-    if depremler and too_soon(last_instant_post(state_path), "DEPREM_MIN_INTERVAL_MINUTES"):
+    if depremler and too_soon(last_posted, "DEPREM_MIN_INTERVAL_MINUTES"):
         log(f"{len(depremler)} big earthquake stories wait: last instant post under 2h15m ago")
         depremler = []
     if depremler:
@@ -2951,7 +2952,7 @@ def main_once(args: argparse.Namespace) -> int:
     # Any two posts stay ANY_POST_MIN_GAP_MINUTES apart; other RSS also keeps
     # NORMAL_AFTER_ANY_POST_MINUTES (2h15m) after any post.
     funny_now = []
-    if FUNNY_IMMEDIATE and not too_soon(last_instant_post(state_path), "FUNNY_MIN_INTERVAL_MINUTES"):
+    if FUNNY_IMMEDIATE and not too_soon(last_posted, "FUNNY_MIN_INTERVAL_MINUTES"):
         funny_now = [story for story in novel if is_funny_story(story) and score_of(story) >= FUNNY_MIN_SCORE]
         # 2026-12-21: komik/hayvanli olanlarda once videolular
         funny_now.sort(key=lambda item: (bool(item.video_url), oncelik_sirasi(item), score_of(item), item.score), reverse=True)
@@ -2959,7 +2960,7 @@ def main_once(args: argparse.Namespace) -> int:
     # saldirisi videosu). Silahli saldiri/vurulma haberleri tum sayaclari atlar; iki saldiri paylasimi arasi en az
     # ATTACK_MIN_INTERVAL_MINUTES (2026-12-21: 2 saat 15 dk); diger sayaclari sifirlamaz (anlik kayit).
     saldiri_now = []
-    if not funny_now and not too_soon(last_instant_post(state_path), "ATTACK_MIN_INTERVAL_MINUTES"):
+    if not funny_now and not too_soon(last_posted, "ATTACK_MIN_INTERVAL_MINUTES"):
         # 2026-12-20 kullanici: "silahli vurma VIDEOSU varsa aniden paylas; videosuz silahli haberler normal saatinde"
         saldiri_now = [story for story in novel if is_attack_story(story) and story.video_url]
         saldiri_now.sort(key=lambda item: (bool(item.video_url), bool(item.image_url), score_of(item), item.score), reverse=True)
@@ -2967,7 +2968,7 @@ def main_once(args: argparse.Namespace) -> int:
     # 2026-12-21 kullanici: X'teki Hindistan haberleri tum sayaclari atlar; son anlik paylasimdan en az
     # INDIA_MIN_INTERVAL_MINUTES (kullanici: 2 saat 15 dk) sonra
     hindistan_now = []
-    if not funny_now and not too_soon(last_instant_post(state_path), "INDIA_MIN_INTERVAL_MINUTES"):
+    if not funny_now and not too_soon(last_posted, "INDIA_MIN_INTERVAL_MINUTES"):
         hindistan_now = [story for story in novel if is_india_x_story(story)]
         hindistan_now.sort(key=lambda item: (bool(item.video_url), bool(item.image_url), score_of(item), item.score), reverse=True)
         funny_now = hindistan_now
@@ -2978,7 +2979,7 @@ def main_once(args: argparse.Namespace) -> int:
     # news skip the kind timers, need score >= INSTANT_MIN_SCORE, stay PRIORITY_MIN_INTERVAL_MINUTES
     # (3h15m) after the last instant post, and do not reset the kind timers.
     instant = []
-    if not funny_now and not gap_blocked and not too_soon(last_instant_post(state_path), "PRIORITY_MIN_INTERVAL_MINUTES"):
+    if not funny_now and not gap_blocked and not too_soon(last_posted, "PRIORITY_MIN_INTERVAL_MINUTES"):
         instant = [story for story in novel
                    if story not in funny_now and (is_instant_social(story) or (EMERGENCY_IMMEDIATE and is_breaking(story)))
                    and score_of(story) >= INSTANT_MIN_SCORE]

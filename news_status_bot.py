@@ -2903,7 +2903,12 @@ def main_once(args: argparse.Namespace) -> int:
         novel = [story for story in novel if story not in martyrs]
     # 2026-12-20 kullanici: "5 ustu depremleri hemen paylas" - tum sayaclari ve aralik kurallarini atlar.
     # Ayni deprem (ayni buyukluk ve yer, 7 gun icinde) AFAD'dan ve haber sitesinden iki kez paylasilmaz.
+    # 2026-12-21 kullanici: hemen paylasilanlar (deprem dahil) arasi en az 2 saat 15 dk
+    os.environ.setdefault("DEPREM_MIN_INTERVAL_MINUTES", "135")
     depremler = [story for story in novel if is_big_quake(story) and not quake_already_posted(state_path, story)]
+    if depremler and too_soon(last_instant_post(state_path), "DEPREM_MIN_INTERVAL_MINUTES"):
+        log(f"{len(depremler)} big earthquake stories wait: last instant post under 2h15m ago")
+        depremler = []
     if depremler:
         depremler.sort(key=lambda item: (bool(item.video_url), bool(item.image_url), quake_magnitude(item)), reverse=True)
         try:

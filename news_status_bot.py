@@ -358,6 +358,7 @@ def oncelik_sirasi(story: "Story") -> tuple:
     return (is_funny_story(story), viral, bool(story.video_url), bool(story.image_url))
 
 # 2026-12-21 kullanici: "Hindistan haberi gorursen X'te hemen paylas." Yalniz X kaynakli haberler.
+os.environ.setdefault("INDIA_MIN_INTERVAL_MINUTES", "135")
 INDIA_STEMS = ("hindistan", "hintli", "yeni delhi", "mumbai", "bollywood")
 
 
@@ -2958,9 +2959,10 @@ def main_once(args: argparse.Namespace) -> int:
         saldiri_now = [story for story in novel if is_attack_story(story) and story.video_url]
         saldiri_now.sort(key=lambda item: (bool(item.video_url), bool(item.image_url), score_of(item), item.score), reverse=True)
         funny_now = saldiri_now
-    # 2026-12-21 kullanici: X'teki Hindistan haberleri tum sayaclari atlar (iki anlik paylasim arasi en az 30 dk)
+    # 2026-12-21 kullanici: X'teki Hindistan haberleri tum sayaclari atlar; son anlik paylasimdan en az
+    # INDIA_MIN_INTERVAL_MINUTES (kullanici: 2 saat 15 dk) sonra
     hindistan_now = []
-    if not funny_now and not too_soon(last_instant_post(state_path), "ATTACK_MIN_INTERVAL_MINUTES"):
+    if not funny_now and not too_soon(last_instant_post(state_path), "INDIA_MIN_INTERVAL_MINUTES"):
         hindistan_now = [story for story in novel if is_india_x_story(story)]
         hindistan_now.sort(key=lambda item: (bool(item.video_url), bool(item.image_url), score_of(item), item.score), reverse=True)
         funny_now = hindistan_now

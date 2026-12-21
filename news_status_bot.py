@@ -2847,7 +2847,7 @@ def main_once(args: argparse.Namespace) -> int:
     posted |= load_posted_urls(state_path)
     posted_headlines |= load_story_fingerprints(state_path)
     # Also the titles posted in the last 24 hours whose Status was deleted on the phone since
-    recent_titles += [title for title in load_recent_titles(state_path, hours=30 * 24) if title not in recent_titles]  # 2026-12-20: 24 saat -> 30 gun
+    recent_titles += [title for title in load_recent_titles(state_path, hours=48) if title not in recent_titles]  # 2026-12-21: 30 gun -> 48 saat; gevsek 'ayni olay' kontrolu 30 gunde videolu Instagram haberlerinin cogunu eliyordu (24 saatte 173). Ayni haber tekrar paylasilmaz kurali URL + baslik parmak izi (0.65) ile 10 yil korunur
     if not stories:
         log("no eligible news")
         return 0

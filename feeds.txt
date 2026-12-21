@@ -41,6 +41,7 @@ https://x.com/anindanet?s=20
 https://x.com/jargonmedya?s=20
 https://x.com/dunyasalbilim?s=20
 https://x.com/polisplatform
+https://x.com/hvmhaber?s=20
 # Instagram haber sayfalari (kullanici: X sayfalarinin hemen altinda dursun, 2026-12-20); karttaki okuyucuyla okunur
 https://www.instagram.com/adana.olay/
 https://www.instagram.com/adanamasasi/
@@ -58,6 +59,12 @@ https://www.instagram.com/adanasondakikahaber/
 https://www.instagram.com/adanahaberci01/
 https://www.instagram.com/adanadaoldu/
 https://www.instagram.com/asayisberkemal34_/
+# Ulusal haber sayfalari Instagram (2026-12-21: X girisi kisitliyken videolar buradan gelsin)
+https://www.instagram.com/ensonhaber/
+https://www.instagram.com/tgrthaber/
+https://www.instagram.com/shiftdeletenet/
+https://www.instagram.com/medya3tr/
+https://www.instagram.com/pusholder/
 https://www.trthaber.com/sondakika.rss
 https://www.cnnturk.com/feed/rss/all/news
 https://www.milliyet.com.tr/rss/rssnew/sondakikarss.xml

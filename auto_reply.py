@@ -710,6 +710,10 @@ def agent_reply(history, name=None, n=""):
         "MEDYA KURALI: [cikartma: ...]/[fotograf: ...]/[video: ...] icindeki insan, hayvan ya da karakter mesaji yazan kisi DEGILDIR; "
         "kisi o gorseli sana gonderdi. Gorseldekine 'sen' diye hitap etme, gorseldekinin yaptigini kisiye mal etme; "
         "cikartmanin anlattigi duyguya/sakaya kisa ve dogal tepki ver. "
+        # 2026-12-21 kullanici: "sesli cikartmalari video zanniyor"
+        "[hareketli çıkartma: ...] kisinin gonderdigi kisa sesli/hareketli TEPKI CIKARTMASIDIR (caps), video DEGILDIR: "
+        "'video' deme, sahneyi anlatma ya da yorumlama; kisinin o cikartmayla verdigi duyguya (gulme, saskinlik, "
+        "ustundeki yazi ne diyorsa o) bir-iki kelime ya da emojiyle karsilik ver. "
         "'Olcay birazdan doner', 'Olcay'a iletirim' gibi baskasi adina konusan cumleler kurma; "
         "Olcay'in kendisi yaziyormus gibi yaz. Cevabina saat/tarih ekleme. Sohbet suruyorsa 'Merhaba' diye baslama. "
         "Kendi hafizandaki konulari (cinli ev, projeler, gorevler) sohbete katma; yalniz bu sohbetin konusunda kal. "
@@ -774,7 +778,7 @@ def reply_text(history, name=None):
     # 2026-12-19 kullanici ("cevaplari garip"): kisi sadece emoji/gulme gonderdiyse model anlamsiz cumle kuruyordu
     # ("Tasarruf icin yazdigini hissettim..."); kisa bir emoji ile karsilik verilir.
     son = next((t for w, t in reversed(history) if w == "them"), "")
-    if _sadece_emoji(son) or son in ("[çıkartma]", "[fotoğraf]", "[video]"):   # izlenemeyen medya
+    if _sadece_emoji(son) or son in ("[çıkartma]", "[hareketli çıkartma]", "[fotoğraf]", "[video]"):   # izlenemeyen medya
         return bot_prefix() + random.choice(["😂😂", "😄", "😅😂", "🤗", "😊", "😁"])
     if AGENT_URL and AGENT2_URL:
         t = agent_chain(history, name)
@@ -834,6 +838,9 @@ def medya_etiketi(m):
     elif "videomessage" in ham: tur = tur or "video"
     elif "documentmessage" in ham: tur = tur or "document"
     if "sticker" in tur or "webp" in mime:
+        # 2026-12-21 kullanici: "sesli cikartmalari video zanniyor" -> hareketli/sesli tepki cikartmasi ayri etiket
+        if '"isanimated": true' in ham:
+            return "[hareketli çıkartma]"
         return "[çıkartma]"
     if tur in ("ptt", "audio") or mime.startswith("audio"):
         return "[sesli mesaj]"
@@ -873,7 +880,7 @@ def medya_aciklama(m, etiket):
         return _MEDYA_ACIKLAMA[mid]
     sonuc = ""
     try:
-        if etiket in ("[fotoğraf]", "[çıkartma]"):
+        if etiket in ("[fotoğraf]", "[çıkartma]", "[hareketli çıkartma]"):
             chat = m.get("from") or m.get("chatId") or ""
             r = waha(f"/api/{SESSION}/chats/{urllib.request.quote(chat)}/messages/{urllib.request.quote(mid)}?downloadMedia=true") or {}
             url = (r.get("media") or {}).get("url") or ""
@@ -883,7 +890,9 @@ def medya_aciklama(m, etiket):
                 with urllib.request.urlopen(req, timeout=30) as f:
                     data = f.read(6_000_000)
                 sonuc = _resim_anlat(data, (r.get("media") or {}).get("mimetype") or "image/jpeg",
-                                     "cikartma" if etiket == "[çıkartma]" else "fotograf")
+                                     "cikartma" if etiket == "[çıkartma]" else
+                                     "hareketli (sesli olabilir) tepki cikartmasi; video degil, ekrandaki yaziyi aynen yaz" if etiket == "[hareketli çıkartma]"
+                                     else "fotograf")
         elif etiket == "[video]":
             ham = json.dumps(m.get("_data") or {})
             t = _re.search(r'"(?:jpegThumbnail|JPEGThumbnail|thumbnail)"\s*:\s*"([A-Za-z0-9+/=]{200,})"', ham)
@@ -896,7 +905,7 @@ def medya_aciklama(m, etiket):
     return sonuc
 
 
-MEDYA_ETIKETLERI = ("[çıkartma]", "[sesli mesaj]", "[fotoğraf]", "[video]", "[belge]", "[medya]", "[medya veya sesli mesaj]")
+MEDYA_ETIKETLERI = ("[çıkartma]", "[hareketli çıkartma]", "[sesli mesaj]", "[fotoğraf]", "[video]", "[belge]", "[medya]", "[medya veya sesli mesaj]")
 
 
 def history_of(msgs):
@@ -906,7 +915,7 @@ def history_of(msgs):
         text = govde or (medya_etiketi(m) if m.get("hasMedia") else "")
         if m.get("hasMedia") and not m.get("fromMe") and time.time() - float(m.get("timestamp") or 0) < 1800:
             et = medya_etiketi(m)
-            ac = medya_aciklama(m, et) if et in ("[fotoğraf]", "[çıkartma]", "[video]") else ""
+            ac = medya_aciklama(m, et) if et in ("[fotoğraf]", "[çıkartma]", "[hareketli çıkartma]", "[video]") else ""
             if ac:
                 text = (govde + " " if govde else "") + et[:-1] + ": " + ac + "]"
         if m.get("fromMe"):

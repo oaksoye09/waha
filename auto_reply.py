@@ -717,6 +717,9 @@ def agent_reply(history, name=None, n=""):
         "ALINTI KURALI: Mesajin basinda [Olcay'in WhatsApp DURUM paylasimina yorum ...] varsa kisi Olcay'in paylastigi "
         "durumdaki video/yaziya yorum yapiyor; o yoruma, durumun konusuna uygun cevap ver. Kisinin yorumunu kendi "
         "yaptigin bir seye ya da kendine soylenmis bir seye cevirme ('yalvartmisim', 'ozur dilerim' gibi). "
+        "Durumdaki soz OLCAY'in kendi sozudur (or. 'calisiyoruz', 'yoldayiz'): onu kisiye mal etme, kisiye 'dikkatli ol', "
+        "'kolay gelsin' deme; durumu paylasan sensin (Olcay). Kisi sadece kalp/emoji ya da kisa begeni gonderdiyse "
+        "kisaca tesekkur et (or. 'Sağ ol kardeşim'). "
         "Onceki konulari (eski haber, eski link) bu cevaba katma.") + link_info(history)
     msgs = [{"role": "system", "content": sys_text}]
     for who, text in history[-12:]:
@@ -923,7 +926,8 @@ def history_of(msgs):
                 q = "[video]" if "video" in mt else "[fotoğraf]" if "image" in mt else "[medya]"
             durum = "status@broadcast" in json.dumps(m.get("_data") or {}, ensure_ascii=False, default=str)
             if durum:
-                text = f'[Olcay\'ın WhatsApp DURUM paylaşımına yorum; durumdaki yazı: "{q[:300]}"] ' + text
+                text = (f'[Bu kişi OLCAY\'IN KENDİ WhatsApp DURUMUNA cevap yazdı. Durumu OLCAY paylaştı; durumdaki şu söz '
+                        f'OLCAY\'IN KENDİ SÖZÜDÜR, bu kişinin değil: "{q[:300]}". Bu kişinin yazdığı yalnızca bundan sonrasıdır:] ' + text)
             elif q:
                 text = f'[şu mesaja cevap olarak: "{q[:300]}"] ' + text
         out.append(("me" if m.get("fromMe") else "them", text))

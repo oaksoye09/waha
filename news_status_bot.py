@@ -2973,17 +2973,17 @@ def main_once(args: argparse.Namespace) -> int:
         hindistan_now.sort(key=lambda item: (bool(item.video_url), bool(item.image_url), score_of(item), item.score), reverse=True)
         funny_now = hindistan_now
     gap_blocked = too_soon(last_posted, "ANY_POST_MIN_GAP_MINUTES")
-    if gap_blocked and not funny_now:
-        return 0
     # Instant posts (user, 2026-12-08 night): funny/viral/reaction stories and very important breaking
     # news skip the kind timers, need score >= INSTANT_MIN_SCORE, stay PRIORITY_MIN_INTERVAL_MINUTES
     # (3h15m) after the last instant post, and do not reset the kind timers.
     instant = []
-    if not funny_now and not gap_blocked and not too_soon(last_posted, "PRIORITY_MIN_INTERVAL_MINUTES"):
+    if not funny_now and not too_soon(last_posted, "PRIORITY_MIN_INTERVAL_MINUTES"):
         instant = [story for story in novel
                    if story not in funny_now and (is_instant_social(story) or (EMERGENCY_IMMEDIATE and is_breaking(story)))
                    and score_of(story) >= INSTANT_MIN_SCORE]
         instant.sort(key=lambda item: (oncelik_sirasi(item), score_of(item), item.score), reverse=True)
+    if gap_blocked and not funny_now and not instant:
+        return 0
     due_kinds = set()
     for kind, env_name in KIND_INTERVAL_ENV.items():
         if gap_blocked:

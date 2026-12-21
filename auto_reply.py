@@ -41,7 +41,7 @@ CLAW_SIMGELER = tuple("🦞🦀🦂🐙🦑🐠🐚🦈🐳🐬🐟🐡🦐🦭�
 assert not set(HERMES_SIMGELER) & set(CLAW_SIMGELER)
 # 2026-12-21 kullanici: "ikisinin listesini birbirine ekle, zaten adlari yaziyor" -> ikisi de TUM listeden secer;
 # kimin cevap verdigi simgeden degil 'Hermes:' / 'Claw:' adindan anlasilir (eski adsiz hayvan simgeli mesajlar Claw sayilir)
-TUM_SIMGELER = HERMES_SIMGELER + CLAW_SIMGELER
+TUM_SIMGELER = HERMES_SIMGELER + CLAW_SIMGELER + ("🤖",)   # 2026-12-21 kullanici: robot da olsun
 _SON_SIMGELER = []  # ard arda ayni simge gelmesin
 TUM_ONEKLER = ESKI_ONEKLER + TUM_SIMGELER
 

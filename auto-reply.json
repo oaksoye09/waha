@@ -11,5 +11,5 @@
     "reply_after_minutes":  0,
     "skip_if_read":  true,
     "random_icons":  true,
-    "send_after_seconds":  20
+    "send_after_seconds":  10
 }

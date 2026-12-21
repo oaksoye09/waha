@@ -689,7 +689,12 @@ def agent_reply(history, name=None, n=""):
         # 2026-12-19 kullanici: Hermes kisinin son yazdigina degil eski bir videoya cevap verdi; Claw "Olcay birazdan doner" dedi
         "ODAK KURALI: Yalniz kisinin EN SON yazdigi mesaj(lar)a cevap ver: " + son_yazdiklari(history) + " . "
         "Gecmisteki [video]/[fotograf]/[cikartma] etiketleri eski medyadir; kisi yeni bir medya gondermediyse "
-        "onlardan hic bahsetme. 'Olcay birazdan doner', 'Olcay'a iletirim' gibi baskasi adina konusan cumleler kurma; "
+        "onlardan hic bahsetme. "
+        # 2026-12-21 kullanici: Hermes cikartmadaki maymunu gonderen kisi sandi ("Telefonu elinden dusureceksin")
+        "MEDYA KURALI: [cikartma: ...]/[fotograf: ...]/[video: ...] icindeki insan, hayvan ya da karakter mesaji yazan kisi DEGILDIR; "
+        "kisi o gorseli sana gonderdi. Gorseldekine 'sen' diye hitap etme, gorseldekinin yaptigini kisiye mal etme; "
+        "cikartmanin anlattigi duyguya/sakaya kisa ve dogal tepki ver. "
+        "'Olcay birazdan doner', 'Olcay'a iletirim' gibi baskasi adina konusan cumleler kurma; "
         "Olcay'in kendisi yaziyormus gibi yaz. Cevabina saat/tarih ekleme. Sohbet suruyorsa 'Merhaba' diye baslama. "
         "Kendi hafizandaki konulari (cinli ev, projeler, gorevler) sohbete katma; yalniz bu sohbetin konusunda kal. "
         # 2026-12-19 kullanici: "Hermes burda olayi uzerine almis"
@@ -832,7 +837,8 @@ def _resim_anlat(data, mime, ne):
     uri = f"data:{mime};base64," + base64.b64encode(data).decode()
     out = llm_call([{"role": "user", "content": [
         {"type": "text", "text": f"Bu bir WhatsApp {ne} gorseli. Turkce, en fazla 2 kisa cumleyle ne gorundugunu anlat "
-                                 "(kisiler ne yapiyor, komik/duygusal mi, ekranda yazi varsa ne yaziyor). Gormediysen "
+                                 "(kisiler ne yapiyor, komik/duygusal mi, ekranda yazi varsa ne yaziyor). Gorseldekiler gonderen kisi degildir; "
+                                 "'Gonderilen cikartmada/resimde ...' diye anlat. Gormediysen "
                                  "ya da resim yoksa sadece BELIRSIZ yaz."},
         {"type": "image_url", "image_url": {"url": uri}}]}], 300, 0.2) or ""
     out = out.strip()

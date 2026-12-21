@@ -805,7 +805,7 @@ def fetch_x_profile(profile_url: str, source: str) -> list[Story]:
     page_name = _x_json_unescape(page_names[0]) if page_names else account_name
     seen_ids: set[str] = set()
     for block in blocks:
-        text_match = re.search(r'full_text[\\]*":[\\]*"((?:\\\\.|[^"\\\\])*)', block, re.DOTALL)
+        text_match = re.search(r'full_text[\\]*":[\\]*"((?:\\.|[^"\\])*)', block, re.DOTALL)
         if not text_match:
             continue
         entry_match = re.search(r'entry_id.{0,100}?tweet-(\d+)', block)
@@ -822,7 +822,7 @@ def fetch_x_profile(profile_url: str, source: str) -> list[Story]:
         chunk = block
         body = _x_json_unescape(text_match.group(1)).strip()
         # Long posts (over 280 characters): full_text is cut short; the whole text is in note_tweet
-        note_match = re.search(r'NoteTweet[\\]*".{0,1500}?[\\]*"text[\\]*":[\\]*"((?:\\\\.|[^"\\\\])*)', block, re.DOTALL)
+        note_match = re.search(r'NoteTweet[\\]*".{0,1500}?[\\]*"text[\\]*":[\\]*"((?:\\.|[^"\\])*)', block, re.DOTALL)
         if note_match:
             note_text = _x_json_unescape(note_match.group(1)).strip()
             if len(note_text) > len(re.sub(r"\s*https?://t\.co/\S+\s*$", "", body)):

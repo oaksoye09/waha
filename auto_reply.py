@@ -38,12 +38,12 @@ ESKI_ONEKLER = ("🤖", "🪽", "🔴")  # 2026-12-17 Hermes oneki 🔴; eski �
 # Claw = hayvanlar. Insanlarin kendi mesajina koydugu yuz/el/kalp simgeleri bilerek yok (senin mesajin bot sanilmasin).
 HERMES_SIMGELER = tuple("🔴🔥🌹🍒🍓🌺🎈🍎🌸🌻🌼🌷🍀🌵🌴🍁🍄🌈🌙🌟💫🌊💎🎀🎁🎨🎯🎲🎸🎺🎻🥁🏆🏅🚀🛸🪐🌍🍇🍉🍋🍑🥝🍍🥥🍩🍪🧁🍭🍬🍵🧩🪁🔮🧿💡🔔📚🌋🗻🎆🎇🧸🪄🪅🫧🌀🍊🌽🥕🎠🎡🏵🪻🪷")
 CLAW_SIMGELER = tuple("🦞🦀🦂🐙🦑🐠🐚🦈🐳🐬🐟🐡🦐🦭🐢🦎🐊🐍🐉🦖🦕🐝🦋🐞🦗🐌🐛🦜🦚🦩🦉🦅🐧🐥🦆🦢🐸🐼🐨🐯🦁🐻🦊🐺🐱🐶🐰🐹🐭🦔🦦🦥🦘🦒🐘🦏🦛🐪🦓🦄🐴🐮🐷🐵🦍🪼🦫")
-# 2026-12-21 kullanici: 🍋 limon ikisinde de sirasi gelince cikabilsin (ortak simge); sahiplik 'Claw:' adindan anlasilir
-ORTAK_SIMGELER = ("🍋",)
-CLAW_SIMGELER = CLAW_SIMGELER + ORTAK_SIMGELER
-assert not (set(HERMES_SIMGELER) & set(CLAW_SIMGELER)) - set(ORTAK_SIMGELER)
+assert not set(HERMES_SIMGELER) & set(CLAW_SIMGELER)
+# 2026-12-21 kullanici: "ikisinin listesini birbirine ekle, zaten adlari yaziyor" -> ikisi de TUM listeden secer;
+# kimin cevap verdigi simgeden degil 'Hermes:' / 'Claw:' adindan anlasilir (eski adsiz hayvan simgeli mesajlar Claw sayilir)
+TUM_SIMGELER = HERMES_SIMGELER + CLAW_SIMGELER
 _SON_SIMGELER = []  # ard arda ayni simge gelmesin
-TUM_ONEKLER = ESKI_ONEKLER + HERMES_SIMGELER + tuple(x for x in CLAW_SIMGELER if x not in HERMES_SIMGELER)
+TUM_ONEKLER = ESKI_ONEKLER + TUM_SIMGELER
 
 
 def _sabit_onek():
@@ -52,18 +52,19 @@ def _sabit_onek():
 
 def _claw_onek(p):
     p = (p or "").strip()
-    return "Claw:" in p[:15] or (p.startswith(CLAW_SIMGELER) and not p.startswith(ORTAK_SIMGELER))
+    return "Claw:" in p[:15] or (p.startswith(CLAW_SIMGELER) and "Hermes:" not in p[:15])
 
 
 def _rastgele(p):
     if not CFG.get("random_icons"):
         return p
     import random
-    havuz = CLAW_SIMGELER if _claw_onek(p) else HERMES_SIMGELER
+    claw = _claw_onek(p)
+    havuz = TUM_SIMGELER
     secim = random.choice([x for x in havuz if x not in _SON_SIMGELER] or havuz)
     _SON_SIMGELER.append(secim)
     del _SON_SIMGELER[:-20]
-    return secim + (" Claw: " if havuz is CLAW_SIMGELER else " Hermes: ")  # kullanici: adi da yazsin
+    return secim + (" Claw: " if claw else " Hermes: ")  # kullanici: adi da yazsin
 
 
 def bot_prefix():
@@ -1043,7 +1044,7 @@ def sohbet_sahibi(msgs):
         if now - float(m.get("timestamp") or 0) > SAHIP_SURE:
             return None
         b = (m.get("body") or "").strip()
-        if "Claw:" in b[:15] or (b.startswith(CLAW_SIMGELER) and not b.startswith(ORTAK_SIMGELER)):
+        if _claw_onek(b):
             return "claw"
         if is_bot_text(b):
             return "hermes"

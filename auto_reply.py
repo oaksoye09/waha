@@ -51,8 +51,19 @@ def _sabit_onek():
 
 
 def _claw_onek(p):
+    """Ayardaki onek (AR_PREFIX / CLAW_PREFIX) Claw'in mi: hayvan simgesi ya da 'Claw:' adi."""
     p = (p or "").strip()
     return "Claw:" in p[:15] or (p.startswith(CLAW_SIMGELER) and "Hermes:" not in p[:15])
+
+
+# 2026-12-21 kullanici: "adlarini kaldir, kimin oldugu onemli degil; anlamam icin ufak bir ayrinti yap" ->
+# Hermes: "<simge> metin", Claw: "<simge>· metin" (simgeden hemen sonra kucuk nokta). Eski 'Claw:' adli mesajlar da Claw.
+CLAW_ISARET = "\u00b7"
+
+
+def _claw_mesaj(b):
+    b = (b or "").strip()
+    return "Claw:" in b[:15] or CLAW_ISARET in b[:4]
 
 
 def _rastgele(p):
@@ -64,7 +75,7 @@ def _rastgele(p):
     secim = random.choice([x for x in havuz if x not in _SON_SIMGELER] or havuz)
     _SON_SIMGELER.append(secim)
     del _SON_SIMGELER[:-20]
-    return secim + (" Claw: " if claw else " Hermes: ")  # kullanici: adi da yazsin
+    return secim + (CLAW_ISARET + " " if claw else " ")
 
 
 def bot_prefix():
@@ -897,7 +908,7 @@ def history_of(msgs):
         if m.get("fromMe"):
             for p in ((CFG.get("prefix") or "").strip(), CLAW_PREFIX.strip()) + TUM_ONEKLER:
                 if p and text.startswith(p):
-                    text = text[len(p):].strip()
+                    text = text[len(p):].lstrip(CLAW_ISARET).strip()
             for ad in ("Hermes:", "Claw:"):
                 if text.startswith(ad):
                     text = text[len(ad):].strip()
@@ -1044,7 +1055,7 @@ def sohbet_sahibi(msgs):
         if now - float(m.get("timestamp") or 0) > SAHIP_SURE:
             return None
         b = (m.get("body") or "").strip()
-        if _claw_onek(b):
+        if _claw_mesaj(b):
             return "claw"
         if is_bot_text(b):
             return "hermes"

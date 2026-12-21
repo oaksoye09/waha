@@ -37,6 +37,14 @@ FUNNY_WORDS = ("komik", "güldüren", "güldürdü", "kahkaha", "gülümseten", 
 VIDEO_WORDS = ("video", "videolu", "görüntü", "izle", "kamera", "son dakika görüntü")
 URGENT_WORDS = ("cinayet", "öldü", "öldürüldü", "öldürülen", "ölü bulundu", "hayatını kaybetti", "hayatını kaybeden", "can verdi", "ölüm", "silahlı saldırı", "silahla vuruldu", "vurularak öldürüldü", "kurşunlandı", "ateş açıldı", "silah sesleri", "bıçaklandı", "şüpheli ölüm", "son dakika", "operasyon", "baskın", "gözaltına alındı", "yakalandı", "tutuklandı")
 FUNNY_EMOJIS = set("😂🤣😅😆😹😜😝🤪🤭😄😁😛🤡")
+# 2026-12-21 kullanici: "Hayvanli ve komik videolari one al." Hayvanli VIDEOLAR komik videolarla ayni ilk sirada.
+# Kelime basi eslesir (Turkce ekler: "kedi" -> "kedisi", "köpe" -> "köpeği"); soyadi olabilenler (Aslan, Kaplan,
+# Kuzu, Yunus, Kartal) bilerek yok.
+ANIMAL_STEMS = ("kedi", "köpe", "yavru", "hayvan", "patili", "can dost", "papağan", "maymun", "panda", "tilki",
+                "sincap", "kaplumbağa", "penguen", "zürafa", "inek", "buzağı", "keçi", "eşek", "ördek", "horoz",
+                "tavşan", "baykuş", "kuşu", "kuşlar", "fili", "filler", "ayıyı", "yavrusu", "kirpi", "hamster",
+                "kanguru", "koala", "fok", "yunusu", "yunuslar")
+ANIMAL_EMOJIS = set("🐶🐱🐕🐈🐾🐒🐵🐧🐼🦊🐰🐇🐴🐄🐮🐑🐐🦆🐓🐘🦁🐯🐻🐨🦒🐢🐿🦜🐹🦔🐬🦭")
 # User's look-back windows (2026-12-08, second version): X pages 24 hours, breaking news 2 hours, other RSS 30 minutes
 MAX_X_AGE_HOURS = int(os.getenv("MAX_X_AGE_HOURS", "24"))
 MAX_RSS_BREAKING_AGE_MINUTES = int(os.getenv("MAX_RSS_BREAKING_AGE_MINUTES", "120"))
@@ -317,8 +325,8 @@ def story_priority(story: Story) -> int:
     from_x = story.source.startswith(SOCIAL_PREFIXES)
     funny = any(_contains_news_term(text, word) for word in FUNNY_WORDS) or any(char in FUNNY_EMOJIS for char in text)
     viral = any(_contains_news_term(text, word) for word in SOCIAL_VIRAL_WORDS) or (from_x and story.views >= VIRAL_X_VIEWS)
-    if funny and (story.video_url or from_x):
-        return 9                          # funny real videos (X first, RSS "görenleri güldürdü" videos too)
+    if (funny and (story.video_url or from_x)) or is_animal_video(story):
+        return 9                          # funny real videos (X first, RSS "görenleri güldürdü" videos too) + animal videos
     if viral and (story.video_url or from_x):
         return 8                          # surprising / viral videos
     if story.video_url and any(_contains_news_term(text, word) for word in POLICE_WORDS + VIOLENCE_WORDS):
@@ -527,9 +535,19 @@ FUNNY_MIN_SCORE = int(os.getenv("FUNNY_MIN_SCORE", "60"))
 os.environ.setdefault("FUNNY_MIN_INTERVAL_MINUTES", "195")
 
 
+def is_animal_video(story: Story) -> bool:
+    """Hayvanli video (2026-12-21 kullanici): yalniz videosu olan haberler."""
+    if not story.video_url:
+        return False
+    text = _text_of(story)
+    return (any(re.search(r"(?<!\w)" + re.escape(stem), text) for stem in ANIMAL_STEMS)
+            or any(char in ANIMAL_EMOJIS for char in text))
+
+
 def is_funny_story(story: Story) -> bool:
     text = _text_of(story)
-    return any(_contains_news_term(text, word) for word in FUNNY_WORDS) or any(char in FUNNY_EMOJIS for char in text)
+    return (any(_contains_news_term(text, word) for word in FUNNY_WORDS) or any(char in FUNNY_EMOJIS for char in text)
+            or is_animal_video(story))
 NORMAL_MIN_SCORE = int(os.getenv("NORMAL_MIN_SCORE", "60"))
 
 
@@ -2918,7 +2936,8 @@ def main_once(args: argparse.Namespace) -> int:
     funny_now = []
     if FUNNY_IMMEDIATE and not too_soon(last_instant_post(state_path), "FUNNY_MIN_INTERVAL_MINUTES"):
         funny_now = [story for story in novel if is_funny_story(story) and score_of(story) >= FUNNY_MIN_SCORE]
-        funny_now.sort(key=lambda item: (oncelik_sirasi(item), score_of(item), item.score), reverse=True)
+        # 2026-12-21: komik/hayvanli olanlarda once videolular
+        funny_now.sort(key=lambda item: (bool(item.video_url), oncelik_sirasi(item), score_of(item), item.score), reverse=True)
     # 2026-12-19 kullanici: "silahli saldiri haberlerini hemen paylas, bu tarz olanlari" (23 Derece: Ankara pastane
     # saldirisi videosu). Silahli saldiri/vurulma haberleri tum sayaclari atlar; iki saldiri paylasimi arasi en az
     # ATTACK_MIN_INTERVAL_MINUTES (30 dk); diger sayaclari sifirlamaz (anlik kayit).

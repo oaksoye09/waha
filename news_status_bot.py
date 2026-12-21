@@ -215,7 +215,7 @@ def story_priority(story: Story) -> int:
 
 
 # User's rule (2026-12-08, night): other RSS every 6h15m wherever the bot runs
-os.environ.setdefault("MIN_POST_INTERVAL_MINUTES", "435")
+os.environ.setdefault("MIN_POST_INTERVAL_MINUTES", "375")
 # Breaking news no longer skips the interval; set to "true" to post verified emergencies at once again
 EMERGENCY_IMMEDIATE = os.getenv("EMERGENCY_IMMEDIATE", "false").lower() == "true"  # user 2026-12-14: only special days go out at once
 # User's rule (2026-12-08, night): each kind of story has its own timer, counted from this
@@ -223,11 +223,11 @@ EMERGENCY_IMMEDIATE = os.getenv("EMERGENCY_IMMEDIATE", "false").lower() == "true
 #   X page stories with a video ("important"): every 4h15m
 #   breaking RSS news: every 5h15m
 #   other RSS (and X posts without a video): every 6h15m (MIN_POST_INTERVAL_MINUTES)
-os.environ.setdefault("X_VIDEO_INTERVAL_MINUTES", "255")
-os.environ.setdefault("BREAKING_RSS_INTERVAL_MINUTES", "315")
+os.environ.setdefault("X_VIDEO_INTERVAL_MINUTES", "195")
+os.environ.setdefault("BREAKING_RSS_INTERVAL_MINUTES", "255")
 # Any two posts stay at least this far apart, whatever their kind, so the Status is not flooded
 # (user, 2026-12-08 night: 3h15m, raised from 30 min - too many Status posts)
-os.environ.setdefault("ANY_POST_MIN_GAP_MINUTES", "195")
+os.environ.setdefault("ANY_POST_MIN_GAP_MINUTES", "135")
 # User's priority posts (X funny/viral/violent videos, "went viral" news) skip the 2h15m wait
 # but keep at least this gap so the Status is not flooded
 # User's rule (2026-12-08, night): instant posts are back; two instant posts stay 3h15m apart
@@ -238,7 +238,7 @@ os.environ.setdefault("ATTACK_MIN_INTERVAL_MINUTES", "135")   # 2026-12-21 kulla
 ATTACK_WORDS = ("silahlı saldırı", "silahla vuruldu", "silahla vurdu", "kurşunlandı", "kurşun yağdırdı", "ateş açtı",
                 "ateş açıldı", "silahlı kavga", "pompalı tüfek", "tabancayla", "vurularak", "silahla yaralandı")
 # Text-only breaking posts (no image or video) keep at least this gap from the last post
-os.environ.setdefault("BREAKING_TEXT_MIN_INTERVAL_MINUTES", "375")
+os.environ.setdefault("BREAKING_TEXT_MIN_INTERVAL_MINUTES", "315")
 # A normal post waits at least this long after any post (also after an emergency one)
 os.environ.setdefault("NORMAL_AFTER_ANY_POST_MINUTES", "135")
 BREAKING_MAX_AGE_MINUTES = int(os.getenv("BREAKING_MAX_AGE_MINUTES", "30"))

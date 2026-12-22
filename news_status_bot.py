@@ -2332,7 +2332,13 @@ FIXED_DAYS = {
     "01-01": "yilbasi", "03-08": "kadinlar", "03-12": "istiklal_marsi", "03-14": "tip", "03-18": "canakkale", "04-10": "polis",
     "04-23": "23_nisan", "05-01": "emek", "05-03": "turkculuk", "05-19": "19_mayis", "06-14": "jandarma", "07-15": "15_temmuz",
     "08-30": "zafer", "09-19": "gaziler", "10-29": "cumhuriyet", "11-10": "10_kasim", "11-24": "ogretmenler",
+    # 2026-12-22 kullanici: gecmisteki sehit gunleri de gunu gelince paylasilsin (Sarikamis ornegi)
+    "12-22": "sarikamis", "01-05": "fethi_sekin", "02-27": "idlib", "05-24": "bingol", "06-09": "aybuke_yalcin",
+    "07-20": "kibris", "08-11": "eren_bulbul", "10-03": "aktutun", "10-21": "daglica", "11-11": "c130",
+    "12-10": "besiktas", "12-17": "kayseri",
 }
+MARTYR_DAYS = {"sarikamis", "fethi_sekin", "idlib", "bingol", "aybuke_yalcin", "kibris", "eren_bulbul", "aktutun",
+               "daglica", "c130", "besiktas", "kayseri"}
 # key: (card title, card subtitle, theme, caption). Themes: din / milli / anma / ozel
 SPECIAL_DAY_TEXT = {
     "cuma": ("Hayırlı", "Cumalar", "din",
@@ -2423,6 +2429,42 @@ SPECIAL_DAY_TEXT = {
     "babalar": ("Babalar Günü", "Kutlu Olsun", "ozel",
                 "Babalar Günü kutlu olsun. Başta babam olmak üzere tüm babalarımızın gününü kutlar, aramızdan ayrılan "
                 "babalarımızı rahmetle anarım."),
+    "sarikamis": ("22 Aralık 1914 Sarıkamış", "Şehitlerimizi Rahmet ve Minnetle Anıyoruz", "anma",
+                  "22 Aralık 1914'te başlayan Sarıkamış Harekâtı'nda, Allahuekber Dağları'nda dondurucu soğukta vatan için "
+                  "can veren kahraman askerlerimizi rahmet, minnet ve saygıyla anıyorum. Ruhları şad olsun."),
+    "fethi_sekin": ("Şehit Polis Fethi Sekin", "Rahmet ve Minnetle Anıyoruz", "anma",
+                    "5 Ocak 2017'de İzmir Adliyesi'ne yapılan terör saldırısında canı pahasına büyük bir katliamı önleyen "
+                    "kahraman polisimiz Fethi Sekin'i rahmet ve minnetle anıyorum. Ruhu şad olsun."),
+    "idlib": ("27 Şubat 2020 İdlib", "Şehitlerimizi Rahmet ve Minnetle Anıyoruz", "anma",
+              "27 Şubat 2020'de İdlib'deki hava saldırısında şehit olan kahraman askerlerimizi rahmet ve minnetle "
+              "anıyorum. Ruhları şad olsun."),
+    "bingol": ("24 Mayıs 1993 Bingöl", "33 Şehidimizi Rahmet ve Minnetle Anıyoruz", "anma",
+               "24 Mayıs 1993'te Bingöl-Elazığ karayolunda teröristlerin yolunu kesip şehit ettiği 33 askerimizi rahmet ve "
+               "minnetle anıyorum. Ruhları şad olsun."),
+    "aybuke_yalcin": ("Şehit Öğretmen Aybüke Yalçın", "Rahmet ve Minnetle Anıyoruz", "anma",
+                      "9 Haziran 2017'de Batman Kozluk'taki terör saldırısında şehit olan öğretmenimiz Şenay Aybüke Yalçın'ı "
+                      "rahmet ve minnetle anıyorum. Ruhu şad olsun."),
+    "kibris": ("20 Temmuz 1974 Kıbrıs", "Şehitlerimizi Rahmet ve Minnetle Anıyoruz", "anma",
+               "20 Temmuz 1974'te başlayan Kıbrıs Barış Harekâtı'nın yıl dönümünde şehitlerimizi rahmetle, gazilerimizi "
+               "minnetle anıyorum."),
+    "eren_bulbul": ("Eren Bülbül ve Ferhat Gedik", "Şehitlerimizi Rahmet ve Minnetle Anıyoruz", "anma",
+                    "11 Ağustos 2017'de Trabzon Maçka'da teröristlerin şehit ettiği 15 yaşındaki Eren Bülbül'ü ve Jandarma "
+                    "Astsubay Ferhat Gedik'i rahmet ve minnetle anıyorum. Ruhları şad olsun."),
+    "aktutun": ("3 Ekim 2008 Aktütün", "Şehitlerimizi Rahmet ve Minnetle Anıyoruz", "anma",
+                "3 Ekim 2008'de Hakkari Şemdinli'deki Aktütün Karakolu'na yapılan terör saldırısında şehit olan "
+                "askerlerimizi rahmet ve minnetle anıyorum. Ruhları şad olsun."),
+    "daglica": ("21 Ekim 2007 Dağlıca", "Şehitlerimizi Rahmet ve Minnetle Anıyoruz", "anma",
+                "21 Ekim 2007'de Hakkari Dağlıca'daki terör saldırısında şehit olan askerlerimizi rahmet ve minnetle "
+                "anıyorum. Ruhları şad olsun."),
+    "c130": ("11 Kasım 2025", "Uçak Kazası Şehitlerimizi Rahmetle Anıyoruz", "anma",
+             "11 Kasım 2025'te Azerbaycan'dan dönerken düşen C-130 askeri uçağımızda şehit olan 20 askerimizi rahmet ve "
+             "minnetle anıyorum. Ruhları şad olsun."),
+    "besiktas": ("10 Aralık 2016 Beşiktaş", "Şehitlerimizi Rahmet ve Minnetle Anıyoruz", "anma",
+                 "10 Aralık 2016'da İstanbul Beşiktaş'taki terör saldırısında şehit olan polislerimizi ve "
+                 "vatandaşlarımızı rahmet ve minnetle anıyorum. Ruhları şad olsun."),
+    "kayseri": ("17 Aralık 2016 Kayseri", "Şehitlerimizi Rahmet ve Minnetle Anıyoruz", "anma",
+                "17 Aralık 2016'da Kayseri'de çarşı iznine çıkan askerlerimize yapılan terör saldırısında şehit olan "
+                "kahramanlarımızı rahmet ve minnetle anıyorum. Ruhları şad olsun."),
 }
 SPECIAL_DAY_THEMES = {  # top colour, bottom colour, accent
     "din": ((10, 72, 56), (4, 30, 26), (224, 184, 92)),
@@ -2438,6 +2480,7 @@ SPECIAL_DAY_SHORT = {  # first caption line (user: "altına kandiliniz kutlu ols
     "ramazan": "Hayırlı Ramazanlar 🌙", "ramazan_bayrami": "Bayramınız kutlu olsun 🌙", "kurban_bayrami": "Bayramınız kutlu olsun 🌙",
     "hicri_yilbasi": "Hicri yeni yılınız kutlu olsun 🌙", "canakkale": "🇹🇷 Rahmetle anıyoruz", "15_temmuz": "🇹🇷 Rahmetle anıyoruz",
     "10_kasim": "🇹🇷 Saygıyla anıyoruz", "istiklal_marsi": "🇹🇷 Rahmetle anıyoruz",
+    **{key: "🇹🇷 Rahmet ve minnetle anıyoruz" for key in MARTYR_DAYS},
 }
 # Image search words per day (greeting pictures with text on them, as the user asked)
 SPECIAL_DAY_QUERY = {
@@ -2467,6 +2510,11 @@ def _ascii_fold(text: str) -> str:
     return text.translate(str.maketrans("çğıöşüâî", "cgiosuai"))
 
 
+# 2026-12-22 kullanici: "Siyasileri koyma" - ozel gun gorsellerinde siyasetci/yonetici fotografi olmasin
+POLITICIAN_PICTURE_RE = re.compile(r"baskan|bakan|milletvekil|\bvali|kaymakam|\b(chp|mhp|akp|dem|iyi|ak) ?parti|\b(chp|mhp|akp)\b|"
+                                   r"erdogan|bahceli|ozgur ozel|imamoglu|yavas|kilicdaroglu|tbmm|siyas|lider")
+
+
 def internet_greeting_image(key: str) -> tuple[bytes, str] | None:
     """A greeting picture for the day from the web (Bing image search), else None (our own card is used).
     Only reasonably large JPEG/PNG/WEBP pictures; one of the top few at random."""
@@ -2490,7 +2538,7 @@ def internet_greeting_image(key: str) -> tuple[bytes, str] | None:
             continue
         url = str(item.get("murl") or "")
         where = _ascii_fold(f"{url} {item.get('purl', '')} {item.get('t', '')}")
-        if url.startswith("http") and url not in urls and not is_adult(where) and any(word in where for word in words):
+        if url.startswith("http") and url not in urls and not is_adult(where) and not POLITICIAN_PICTURE_RE.search(where.replace("-", " ")) and any(word in where for word in words):
             urls.append(url)
     # First choice (user's "internetten ... üzerinde söz yazan görsel"): the share picture of Turkish news
     # articles listing greeting messages for the day (Bing News RSS); Bing's image search often returns
@@ -2507,6 +2555,8 @@ def internet_greeting_image(key: str) -> tuple[bytes, str] | None:
             target = re.search(r"[?&]url=([^&]+)", link)
             article = requests.utils.unquote(target.group(1)) if target else link
             if not any(word in _ascii_fold(f"{item_title} {article}") for word in words):
+                continue
+            if POLITICIAN_PICTURE_RE.search(_ascii_fold(f"{item_title} {article}").replace("-", " ")):
                 continue
             picture = page_image(article)
             if picture and picture not in article_pictures:
@@ -2547,7 +2597,11 @@ def _nth_sunday(year: int, month: int, n: int) -> dt.date:
 
 
 MARTYR_RE = re.compile(r"\bşehit\s+(oldu|düştü|edildi|verdik)|\bşehid(imiz|lerimiz|i)\b|\bşehit\s+(asker|polis|jandarma|uzman|er|astsubay|subay|bekçi|olan)", re.I)
-MARTYR_SKIP_RE = re.compile(r"yıl\s*dönüm|anma\s+töreni|anıldı|anılıyor|mezar|kabr|vefa|yıllar\s+önce|cenaze", re.I)
+MARTYR_SKIP_RE = re.compile(r"yıl\s*dönüm|anma\s+töreni|anıldı|anılıyor|mezar|kabr|vefa|yıllar\s+önce|cenaze|"
+                            # 2026-12-22: ayni olayin takip haberleri ve tarihi anmalar aninda paylasilmasin
+                            r"yıl\s+önce|\b\d{1,2}(?!\d)\W?\w{0,4}\s+yılında|\banma\b|\banıyor|\bandı\b|rahmetle|şehit\s+(yakın|aile|anne|baba|eş)|uğurlan|son\s+yolculu|"
+                            r"toprağa\s+veril|defnedil|baba\s+oca|dava|duruşma|mahkeme|iddianame|sanık|sarıkamış|çanakkale|kurtuluş\s+savaşı|"
+                            r"15\s+temmuz|kore\b|kıbrıs\s+barış|film", re.I)
 MARTYR_LINE = "🇹🇷 Şehitlerimize Allah'tan rahmet, ailelerine ve milletimize başsağlığı diliyoruz."
 
 
@@ -2678,6 +2732,15 @@ def _special_state_path() -> str:
     return os.path.join(os.path.dirname(os.getenv("POSTED_URLS_FILE", "/state/posted-urls.json")) or ".", "special-days-posted.json")
 
 
+def own_day_image(key: str) -> tuple[bytes, str] | None:
+    """A picture the user supplied for this day, kept next to the state files."""
+    try:
+        with open(os.path.join(os.path.dirname(_special_state_path()), "ozel-gun", f"{key}.jpg"), "rb") as file:
+            return file.read(), "image/jpeg"
+    except OSError:
+        return None
+
+
 def post_special_day(session: str, h: dict[str, str], now: dt.datetime | None = None) -> bool:
     """Post today's greeting once (across all bots: the coordinator claim keeps it to one)."""
     if not SPECIAL_DAYS_ENABLED:
@@ -2703,7 +2766,11 @@ def post_special_day(session: str, h: dict[str, str], now: dt.datetime | None = 
             done[mark] = time.time()
         else:
             caption = special_day_caption(key)
-            found = internet_greeting_image(key) if os.getenv("SPECIAL_DAY_WEB_IMAGES", "true").lower() == "true" else None
+            # Sehit gunlerinde internet aramasi siyasetci fotografi getiriyordu (2026-12-22 denemesi): once
+            # kullanicinin koydugu resim (/state/ozel-gun/<gun>.jpg), yoksa kendi kartimiz
+            found = own_day_image(key)
+            if not found and SPECIAL_DAY_TEXT[key][2] not in ("anma", "milli"):
+                found = internet_greeting_image(key) if os.getenv("SPECIAL_DAY_WEB_IMAGES", "true").lower() == "true" else None
             card = make_special_day_card(key) if not found else None
             recipients = excluded_recipients(session, h)
             if found or card:
@@ -2875,7 +2942,12 @@ def main_once(args: argparse.Namespace) -> int:
     # User (2026-12-10): martyr news goes out at once; no timer applies to it
     # User (2026-12-13): explosion news too
     # User (2026-12-14): martyr and explosion priority removed (too many posts); they wait in the normal queue again
-    martyrs = [story for story in novel if is_martyr_news(story)] if os.getenv("MARTYR_IMMEDIATE", "false").lower() == "true" else []
+    martyrs = [story for story in novel if is_martyr_news(story)] if os.getenv("MARTYR_IMMEDIATE", "true").lower() == "true" else []
+    # User (2026-12-22): martyr news at once again, but at least 3h15m after the last instant post, like the others
+    os.environ.setdefault("MARTYR_MIN_INTERVAL_MINUTES", "195")
+    if martyrs and too_soon(last_instant_post(state_path), "MARTYR_MIN_INTERVAL_MINUTES"):
+        log(f"{len(martyrs)} martyr stories wait: last instant post under 3h15m ago")
+        martyrs = []
     if os.getenv("EXPLOSION_IMMEDIATE", "false").lower() == "true":
         martyrs += [story for story in novel if story not in martyrs and is_explosion_news(story)]
     if os.getenv("ATTACK_IMMEDIATE", "false").lower() == "true":  # user 2026-12-13: attacks, school attacks first

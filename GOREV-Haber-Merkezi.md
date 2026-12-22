@@ -1109,3 +1109,12 @@ Kullanıcı: "Silahlı saldırı haberlerini hemen paylaş, bu tarz olanları." 
 Kullanıcı: "Silahlı vurma videosu varsa sadece onu aniden paylaş; videosuz silahlı haberleri normal saati gelince paylaş." Artık yalnız **videosu olan** silahlı saldırı/vurulma haberleri sayaç beklemeden hemen paylaşılır (aralarında en az 30 dk). Videosuz silahlı haberler normal sıralarını bekler.
 
 Kullanıcı: "Önceliğimiz videolu haberler, komikler, viral olanlar; ama en öncelik komikler." Anlık ve normal sıralamada her haber şu sırayla dizilir: **1) komik, 2) viral, 3) videolu, 4) resimli**; aynı seviyede olanlar önem puanına göre. Komik bir haber ile silahlı video aynı anda varsa önce komik haber gider, silahlı video bir sonraki turda gider. (Kod: `oncelik_sirasi()`, `saldiri_now` yalnız `video_url` olanlar.)
+
+## Şehit haberleri ve şehit anma günleri (2026-12-22)
+
+Kullanıcı: "Şehitlerimizle alakalı haberleri aniden paylaş, geçmişte de olabilir, günü gelince paylaş." Bu bölüm 14.12.2026 tarihli şehit kuralının yerine geçer.
+
+- **Yeni şehit haberi:** Normal sayaçları beklemeden paylaşılır; son anlık paylaşımdan en az 3 saat 15 dakika sonra (`MARTYR_MIN_INTERVAL_MINUTES=195`). Yalnızca Türk askeri ve polisi. Cenaze, anma, dava ve tarihi olay haberleri sayılmaz. Kapatmak için `MARTYR_IMMEDIATE=false`.
+- **Anma günleri (günü başlayınca, beklemeden):** 5 Ocak Fethi Sekin, 27 Şubat İdlib, 24 Mayıs Bingöl, 9 Haziran Aybüke Yalçın, 20 Temmuz Kıbrıs, 11 Ağustos Eren Bülbül ve Ferhat Gedik, 3 Ekim Aktütün, 21 Ekim Dağlıca, 11 Kasım C-130, 10 Aralık Beşiktaş, 17 Aralık Kayseri, 22 Aralık Sarıkamış. (18 Mart ve 15 Temmuz zaten vardı.)
+- Bu günlerde internetten görsel alınmaz (siyasetçi fotoğrafı çıkıyordu). Kartta `/state/ozel-gun/<gün>.jpg` varsa o, yoksa botun kendi kartı kullanılır. Sarıkamış resmi kullanıcıdan.
+- **Siyasiler konmaz (kullanıcı, 2026-12-22):** Milli günler ve anma günlerinde internetten görsel alınmaz; kandil, cuma ve diğer günlerde siyasetçi/yönetici geçen sonuçlar elenir.

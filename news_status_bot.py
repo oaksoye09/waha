@@ -1678,6 +1678,7 @@ def save_story_record(path: str, story: Story, instant: bool = False) -> None:
                                           # Posted outside the 4h15m schedule (instant); such posts do not reset it
                                           "breaking": bool(instant),
                                           "funny": instant == "funny",
+                                          "martyr": is_martyr_news(story),
                                           # Which of the user's three timers this post counts for
                                           "kind": story_kind(story)}
     _write_state(path, records)
@@ -1703,6 +1704,19 @@ def last_instant_post(path: str) -> float | None:
     stamps = []
     for record in _read_state(path).values():
         if not record.get("breaking"):
+            continue
+        try:
+            stamps.append(dt.datetime.fromisoformat(record["posted_at"]).timestamp())
+        except (KeyError, TypeError, ValueError):
+            continue
+    return max(stamps) if stamps else None
+
+
+def last_martyr_post(path: str) -> float | None:
+    """Newest martyr news post from this bot's records."""
+    stamps = []
+    for record in _read_state(path).values():
+        if not record.get("martyr"):
             continue
         try:
             stamps.append(dt.datetime.fromisoformat(record["posted_at"]).timestamp())
@@ -2333,12 +2347,27 @@ FIXED_DAYS = {
     "04-23": "23_nisan", "05-01": "emek", "05-03": "turkculuk", "05-19": "19_mayis", "06-14": "jandarma", "07-15": "15_temmuz",
     "08-30": "zafer", "09-19": "gaziler", "10-29": "cumhuriyet", "11-10": "10_kasim", "11-24": "ogretmenler",
     # 2026-12-22 kullanici: gecmisteki sehit gunleri de gunu gelince paylasilsin (Sarikamis ornegi)
-    "12-22": "sarikamis", "01-05": "fethi_sekin", "02-27": "idlib", "05-24": "bingol", "06-09": "aybuke_yalcin",
+    "12-22": "sarikamis", "01-05": "fethi_sekin", "02-27": "idlib", "05-24": "bingol",
     "07-20": "kibris", "08-11": "eren_bulbul", "10-03": "aktutun", "10-21": "daglica", "11-11": "c130",
     "12-10": "besiktas", "12-17": "kayseri",
+    "01-12": "pence_2024",
+    "02-14": "gara",
+    "02-17": "merasim",
+    "03-04": "bitlis",
+    "04-04": "dumlupinar",
+    "05-31": "senoba",
+    "07-06": "metan",
+    "07-14": "silvan",
+    "08-26": "cizre",
+    "09-05": "afyon",
+    "09-06": "daglica_2015",
+    "09-08": "igdir",
+    "10-19": "cukurca",
 }
-MARTYR_DAYS = {"sarikamis", "fethi_sekin", "idlib", "bingol", "aybuke_yalcin", "kibris", "eren_bulbul", "aktutun",
-               "daglica", "c130", "besiktas", "kayseri"}
+# Kullanici: "sehit olarak polis ve asker olsun" (ogretmen, savci, TUSAS gunleri bu yuzden yok)
+MARTYR_DAYS = {"sarikamis", "fethi_sekin", "idlib", "bingol", "kibris", "eren_bulbul", "aktutun",
+               "daglica", "c130", "besiktas", "kayseri",
+               "pence_2024", "gara", "merasim", "bitlis", "dumlupinar", "senoba", "metan", "silvan", "cizre", "afyon", "daglica_2015", "igdir", "cukurca"}
 # key: (card title, card subtitle, theme, caption). Themes: din / milli / anma / ozel
 SPECIAL_DAY_TEXT = {
     "cuma": ("Hayırlı", "Cumalar", "din",
@@ -2441,9 +2470,6 @@ SPECIAL_DAY_TEXT = {
     "bingol": ("24 Mayıs 1993 Bingöl", "33 Şehidimizi Rahmet ve Minnetle Anıyoruz", "anma",
                "24 Mayıs 1993'te Bingöl-Elazığ karayolunda teröristlerin yolunu kesip şehit ettiği 33 askerimizi rahmet ve "
                "minnetle anıyorum. Ruhları şad olsun."),
-    "aybuke_yalcin": ("Şehit Öğretmen Aybüke Yalçın", "Rahmet ve Minnetle Anıyoruz", "anma",
-                      "9 Haziran 2017'de Batman Kozluk'taki terör saldırısında şehit olan öğretmenimiz Şenay Aybüke Yalçın'ı "
-                      "rahmet ve minnetle anıyorum. Ruhu şad olsun."),
     "kibris": ("20 Temmuz 1974 Kıbrıs", "Şehitlerimizi Rahmet ve Minnetle Anıyoruz", "anma",
                "20 Temmuz 1974'te başlayan Kıbrıs Barış Harekâtı'nın yıl dönümünde şehitlerimizi rahmetle, gazilerimizi "
                "minnetle anıyorum."),
@@ -2465,6 +2491,32 @@ SPECIAL_DAY_TEXT = {
     "kayseri": ("17 Aralık 2016 Kayseri", "Şehitlerimizi Rahmet ve Minnetle Anıyoruz", "anma",
                 "17 Aralık 2016'da Kayseri'de çarşı iznine çıkan askerlerimize yapılan terör saldırısında şehit olan "
                 "kahramanlarımızı rahmet ve minnetle anıyorum. Ruhları şad olsun."),
+    "pence_2024": ("12 Ocak 2024 Pençe-Kilit", "Şehitlerimizi Rahmet ve Minnetle Anıyoruz", "anma",
+     "12 Ocak 2024'te Pençe-Kilit Harekâtı bölgesinde teröristlerle çıkan çatışmada şehit olan 9 askerimizi rahmet ve minnetle anıyorum. Ruhları şad olsun."),
+    "gara": ("Gara Şehitlerimiz", "Rahmet ve Minnetle Anıyoruz", "anma",
+     "Şubat 2021'de Irak'ın kuzeyindeki Gara'da teröristlerin şehit ettiği, aralarında asker ve polislerimizin olduğu 13 vatandaşımızı rahmet ve minnetle anıyorum. Ruhları şad olsun."),
+    "merasim": ("17 Şubat 2016 Ankara", "Şehitlerimizi Rahmet ve Minnetle Anıyoruz", "anma",
+     "17 Şubat 2016'da Ankara Merasim Sokak'ta askeri servis araçlarına yapılan terör saldırısında şehit olanları rahmet ve minnetle anıyorum. Ruhları şad olsun."),
+    "bitlis": ("4 Mart 2021 Bitlis", "Şehitlerimizi Rahmet ve Minnetle Anıyoruz", "anma",
+     "4 Mart 2021'de Bitlis Tatvan'daki helikopter kazasında şehit olan Korgeneral Osman Erbaş ve 10 askerimizi rahmet ve minnetle anıyorum. Ruhları şad olsun."),
+    "dumlupinar": ("4 Nisan 1953 Dumlupınar", "Şehitlerimizi Rahmet ve Minnetle Anıyoruz", "anma",
+     "4 Nisan 1953'te Çanakkale Boğazı'nda batan Dumlupınar denizaltımızın 81 şehidini ve tüm deniz şehitlerimizi rahmet ve minnetle anıyorum. Ruhları şad olsun."),
+    "senoba": ("31 Mayıs 2017 Şırnak", "Şehitlerimizi Rahmet ve Minnetle Anıyoruz", "anma",
+     "31 Mayıs 2017'de Şırnak Şenoba'daki helikopter kazasında şehit olan Tümgeneral Aydoğan Aydın ve 12 askerimizi rahmet ve minnetle anıyorum. Ruhları şad olsun."),
+    "metan": ("6 Temmuz 2025 Pençe-Kilit", "Şehitlerimizi Rahmet ve Minnetle Anıyoruz", "anma",
+     "6 Temmuz 2025'te Pençe-Kilit Harekâtı bölgesindeki bir mağarada metan gazından etkilenerek şehit olan 12 askerimizi rahmet ve minnetle anıyorum. Ruhları şad olsun."),
+    "silvan": ("14 Temmuz 2011 Silvan", "Şehitlerimizi Rahmet ve Minnetle Anıyoruz", "anma",
+     "14 Temmuz 2011'de Diyarbakır Silvan'daki terör saldırısında şehit olan 13 askerimizi rahmet ve minnetle anıyorum. Ruhları şad olsun."),
+    "cizre": ("26 Ağustos 2016 Cizre", "Şehitlerimizi Rahmet ve Minnetle Anıyoruz", "anma",
+     "26 Ağustos 2016'da Şırnak Cizre'de bomba yüklü araçla yapılan terör saldırısında şehit olan polislerimizi rahmet ve minnetle anıyorum. Ruhları şad olsun."),
+    "afyon": ("5 Eylül 2012 Afyonkarahisar", "Şehitlerimizi Rahmet ve Minnetle Anıyoruz", "anma",
+     "5 Eylül 2012'de Afyonkarahisar'daki mühimmat deposu patlamasında şehit olan 25 askerimizi rahmet ve minnetle anıyorum. Ruhları şad olsun."),
+    "daglica_2015": ("6 Eylül 2015 Dağlıca", "Şehitlerimizi Rahmet ve Minnetle Anıyoruz", "anma",
+     "6 Eylül 2015'te Hakkari Dağlıca'daki terör saldırısında şehit olan 16 askerimizi rahmet ve minnetle anıyorum. Ruhları şad olsun."),
+    "igdir": ("8 Eylül 2015 Iğdır", "Şehitlerimizi Rahmet ve Minnetle Anıyoruz", "anma",
+     "8 Eylül 2015'te Iğdır'da polis aracına yapılan terör saldırısında şehit olan 13 polisimizi rahmet ve minnetle anıyorum. Ruhları şad olsun."),
+    "cukurca": ("19 Ekim 2011 Çukurca", "Şehitlerimizi Rahmet ve Minnetle Anıyoruz", "anma",
+     "19 Ekim 2011'de Hakkari Çukurca'daki terör saldırılarında şehit olan 24 askerimizi rahmet ve minnetle anıyorum. Ruhları şad olsun."),
 }
 SPECIAL_DAY_THEMES = {  # top colour, bottom colour, accent
     "din": ((10, 72, 56), (4, 30, 26), (224, 184, 92)),
@@ -2612,10 +2664,18 @@ MARTYR_FOREIGN_RE = re.compile(r"\b(gazze|filistin|batı\s+şeria|lübnan|israil
 MARTYR_TURK_RE = re.compile(r"mehmetçik|tsk|türk\s+(asker|polis)|askerimiz|polisimiz|kahraman|msb|milli\s+savunma|emniyet\s+genel", re.I)
 
 
+def _tells_past_year(text: str) -> bool:
+    """"22 Aralık 2015 günü şehit olan ..." is a remembrance, not breaking news."""
+    now = dt.datetime.now(TR_TZ)
+    years = [int(y) for y in re.findall(r"\b\d{1,2}\s+(?:ocak|şubat|mart|nisan|mayıs|haziran|temmuz|ağustos|eylül|ekim|kasım|aralık)\s+"
+                                        r"((?:19|20)\d\d)", text, re.I)]
+    return any(y < now.year - (1 if now.month == 1 else 0) for y in years)
+
+
 def is_martyr_news(story: "Story") -> bool:
     """Fresh news of Turkish soldiers/police martyred (user 2026-12-10/13: post at once, timers off)."""
     text = unicodedata.normalize("NFC", f"{story.title} {story.summary}")
-    if not (MARTYR_RE.search(text) and is_turkish(story)) or MARTYR_SKIP_RE.search(text):
+    if not (MARTYR_RE.search(text) and is_turkish(story)) or MARTYR_SKIP_RE.search(text) or _tells_past_year(text):
         return False
     if not MARTYR_FORCE_RE.search(text):
         return False
@@ -2943,10 +3003,10 @@ def main_once(args: argparse.Namespace) -> int:
     # User (2026-12-13): explosion news too
     # User (2026-12-14): martyr and explosion priority removed (too many posts); they wait in the normal queue again
     martyrs = [story for story in novel if is_martyr_news(story)] if os.getenv("MARTYR_IMMEDIATE", "true").lower() == "true" else []
-    # User (2026-12-22): martyr news at once again, but at least 3h15m after the last instant post, like the others
+    # User (2026-12-22): breaking martyr news waits for no other post; only two martyr posts stay 3h15m apart
     os.environ.setdefault("MARTYR_MIN_INTERVAL_MINUTES", "195")
-    if martyrs and too_soon(last_instant_post(state_path), "MARTYR_MIN_INTERVAL_MINUTES"):
-        log(f"{len(martyrs)} martyr stories wait: last instant post under 3h15m ago")
+    if martyrs and too_soon(last_martyr_post(state_path), "MARTYR_MIN_INTERVAL_MINUTES"):
+        log(f"{len(martyrs)} martyr stories wait: last martyr post under 3h15m ago")
         martyrs = []
     if os.getenv("EXPLOSION_IMMEDIATE", "false").lower() == "true":
         martyrs += [story for story in novel if story not in martyrs and is_explosion_news(story)]

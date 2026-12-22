@@ -152,8 +152,17 @@ def is_domestic_politics(story: "Story") -> bool:
     return any(re.search(r"(?<!\w)" + re.escape(term), text) for term in POLITICAL_TERMS)
 
 
+def _quake_text(text: str) -> str:
+    """2026-12-22: Bursa haberinde derinlik (6,29 km) buyukluk sanildi. Derinlik, uzaklik, saat, tarih ve sayimlar cikarilir."""
+    text = re.sub(r"\d+(?:[.,]\d+)?\s*(?:km|kilometre|metre|dakika|saniye|saat|gün|kez|kişi|bin|yıl|ay)\w*", " ", text)
+    text = re.sub(r"(?:saat\w*\s*)?\b\d{1,2}[.:]\d{2}(?:[.:]\d{2})?['’](?:t|d)\w+", " ", text)
+    text = re.sub(r"\bsaat\w*\s*\d{1,2}[.:]\d{2}(?:[.:]\d{2})?", " ", text)
+    text = re.sub(r"derinli\w*[^0-9.!?]{0,20}\d+(?:[.,]\d+)?", " ", text)
+    return re.sub(r"\b\d{1,2}\s+(?:ocak|şubat|mart|nisan|mayıs|haziran|temmuz|ağustos|eylül|ekim|kasım|aralık)\w*", " ", text)
+
+
 def has_major_earthquake(text: str, minimum: float = 4.5) -> bool:
-    normalized = unicodedata.normalize("NFC", text).casefold()
+    normalized = _quake_text(unicodedata.normalize("NFC", text).casefold())
     if not _contains_news_term(normalized, "deprem"):
         return False
     patterns = (
@@ -424,6 +433,7 @@ def quake_magnitude(story: Story) -> float:
     text = unicodedata.normalize("NFC", f"{story.title} {story.summary}").casefold()
     if not _contains_news_term(text, "deprem"):
         return 0.0
+    text = _quake_text(text)
     best = 0.0
     for pattern in (r"(\d+(?:[.,]\d+)?)\s*(?:büyüklüğünde|şiddetinde)?[^.!?]{0,35}deprem",
                     r"deprem[^0-9]{0,35}(\d+(?:[.,]\d+)?)\s*(?:büyüklüğünde|şiddetinde)?"):
@@ -478,6 +488,71 @@ def deprem_takip_haberi(state_path: str, story: Story) -> bool:
     if not any(time.time() - item.get("t", 0) < 24 * 3600 for item in kayit):
         return False
     return not (is_big_quake(story) and not quake_already_posted(state_path, story))
+
+
+# 2026-12-22 kullanici: "Deprem ya da coken binalar oluyor misal Konya da, bu haberi de aniden paylas,
+# paylasimlari arasi da 3 saat 15 dk olsun".
+_BUILDING = (r"(?:bina|apartman|gökdelen|rezidans|inşaat|iş\s*han|iş\s*merkez|otel|okul|hastane|cami|minare|fabrika|köprü|viyadük|"
+             r"gecekondu|konak|tribün|düğün\s+salon|avm)")
+COLLAPSE_RE = re.compile(r"\b" + _BUILDING + r"\w*(?:\s+[^\s.!?:;]+){0,3}?\s+çök(?:tü|en|me|müş|erek|ünce)\w*|"
+                         r"\bçöken\s+(?:[^\s.!?:;]+\s+){0,3}?" + _BUILDING + r"|\b(?:katlı|kerpiç|ahşap|metruk)\s+ev\w*\s+(?:kısmen\s+)?çöktü|\bkat\w*\s+çöktü|\binşaat\w*\s+göçük", re.I)
+# Yorum, sorusturma, ilan, eski olay, mecaz: yeni bir cokme haberi degil
+COLLAPSE_SKIP_RE = re.compile(r"\?|\b(?:neden|nedir|nasıl|nerede|ne\s+diyor|uzman\w*|ilan\w*|skandal|komşu\w*|öncesi\w*|önceki|gözalt\w*|tutukla\w*|"
+                              r"şüpheli\w*|ruhsat\w*|rapor\w*|isimleri?|kimdir|iddia\w*|dava\w*|duruşma|mahkeme|sanık\w*|iddianame|bilirkişi|"
+                              r"yıl\s*dönüm\w*|anma\b|anıldı|yıl\s+önce|yıllar\s+önce|cenaze\w*|defne\w*|uğurlan\w*|taziye|başsağlığı|tatbikat|"
+                              r"film\w*|dizi\w*|oyun\w*|iskele\w*|asansör\w*|kontrollü|yıkım\w*|deprem\w*|sis\b|sistem\w*|piyasa\w*|borsa|"
+                              r"fiyat\w*|satış\w*|sektör\w*|maliyet\w*|soruşturma\w*|açıklama\w*)", re.I)
+
+
+def _collapse_title(title: str) -> bool:
+    # "I" kucultulunce "ı" olsun ki "BİNA ÇÖKTÜ" de taninsin
+    title = unicodedata.normalize("NFC", title).replace("İ", "i").replace("I", "ı").lower()
+    return bool(COLLAPSE_RE.search(title)) and not COLLAPSE_SKIP_RE.search(title)
+
+
+def _title_cities(title: str) -> set[str]:
+    # Belirsiz adlar (Van, Ordu...) yalniz ekle sayilir; story_cities kurali
+    return set(story_cities(Story(title=title, link="", source="", published=None, summary="", video_url=None, score=0)))
+
+
+def is_collapse_news(story: Story) -> bool:
+    """Turkiye'de yeni coken bina haberi (en fazla MAX_RSS_BREAKING_AGE_MINUTES dakikalik)."""
+    if not story.published or (dt.datetime.now(dt.timezone.utc) - story.published).total_seconds() > MAX_RSS_BREAKING_AGE_MINUTES * 60:
+        return False
+    if not _collapse_title(story.title) or not is_turkish(story) or _tells_past_year(_text_of(story)):
+        return False
+    if _title_cities(story.title):
+        return True
+    if any(re.search(r"(?<!\w)" + re.escape(place) + r"(?:['’]\w+|\b)", f"{story.title} {story.summary}") for place in FOREIGN_PLACES):
+        return False
+    return bool(story_cities(story)) or is_turkey_related(_text_of(story))
+
+
+def collapse_already_posted(state_path: str, story: Story, recent_titles: list[str]) -> bool:
+    """Ayni cokme bir kez paylasilir: ayni ilde 7 gun, il bilinmiyorsa 48 saat."""
+    cities = _title_cities(story.title) or set(story_cities(story))
+    week = [title for title in load_recent_titles(state_path, hours=168) if _collapse_title(title)]
+    fresh = [title for title in load_recent_titles(state_path, hours=48) + list(recent_titles) if _collapse_title(title)]
+    if any(cities & _title_cities(title) for title in week + fresh):
+        return True
+    return any(not cities or not _title_cities(title) for title in fresh)
+
+
+def is_disaster_now(story: Story) -> bool:
+    return is_big_quake(story) or is_collapse_news(story)
+
+
+def last_disaster_post(path: str) -> float | None:
+    """Hemen paylasilan son deprem/cokme haberi (aralarindaki 3 saat 15 dk bundan sayilir)."""
+    stamps = []
+    for record in _read_state(path).values():
+        if not record.get("disaster"):
+            continue
+        try:
+            stamps.append(dt.datetime.fromisoformat(record["posted_at"]).timestamp())
+        except (KeyError, TypeError, ValueError):
+            continue
+    return max(stamps) if stamps else None
 
 
 def save_quake(state_path: str, story: Story) -> None:
@@ -1679,6 +1754,7 @@ def save_story_record(path: str, story: Story, instant: bool = False) -> None:
                                           "breaking": bool(instant),
                                           "funny": instant == "funny",
                                           "martyr": is_martyr_news(story),
+                                          "disaster": is_disaster_now(story),
                                           # Which of the user's three timers this post counts for
                                           "kind": story_kind(story)}
     _write_state(path, records)
@@ -2993,6 +3069,10 @@ def main_once(args: argparse.Namespace) -> int:
         if is_big_quake(story) and not quake_already_posted(state_path, story):
             novel.append(story)
             continue
+        # Baska ildeki yeni cokme, eski bir cokme haberinin basligina benzedigi icin elenmesin
+        if is_collapse_news(story) and not collapse_already_posted(state_path, story, recent_titles):
+            novel.append(story)
+            continue
         if any(headline_similarity(fingerprint, old) >= 0.65 for old in posted_headlines):
             log(f"suppressing same-news alternate link: source={story.source}; media={'video' if story.video_url else 'image' if story.image_url else 'text'}")
             continue
@@ -3049,12 +3129,17 @@ def main_once(args: argparse.Namespace) -> int:
     # 2026-12-21 kullanici: hemen paylasilanlar (deprem, komik/hayvan, silahli saldiri videosu, Hindistan, viral)
     # kendi aralarinda en az 3 saat 15 dk; 3s15dk genel beklemeye takilmaz
     os.environ.setdefault("DEPREM_MIN_INTERVAL_MINUTES", "195")
+    # 2026-12-22 kullanici: coken binalar da hemen; deprem/cokme haberleri yalniz kendi aralarinda 3 saat 15 dk bekler
     depremler = [story for story in novel if is_big_quake(story) and not quake_already_posted(state_path, story)]
-    if depremler and too_soon(last_instant_post(state_path), "DEPREM_MIN_INTERVAL_MINUTES"):
-        log(f"{len(depremler)} big earthquake stories wait: last instant post under 2h15m ago")
+    if os.getenv("COLLAPSE_IMMEDIATE", "true").lower() == "true":
+        depremler += [story for story in novel if story not in depremler and is_collapse_news(story)
+                      and not collapse_already_posted(state_path, story, recent_titles)]
+    if depremler and too_soon(last_disaster_post(state_path), "DEPREM_MIN_INTERVAL_MINUTES"):
+        log(f"{len(depremler)} earthquake/collapse stories wait: last one under 3h15m ago")
         depremler = []
     if depremler:
-        depremler.sort(key=lambda item: (bool(item.video_url), bool(item.image_url), quake_magnitude(item)), reverse=True)
+        depremler.sort(key=lambda item: (is_big_quake(item), bool(item.video_url), bool(item.image_url), quake_magnitude(item),
+                                         item.published), reverse=True)
         try:
             recipients = excluded_recipients(session, h)
         except Exception as exc:
@@ -3067,10 +3152,12 @@ def main_once(args: argparse.Namespace) -> int:
                 if not still_unposted(chosen, session, h) or not claim_story(chosen):
                     continue
                 if post_story(chosen, session, h, recipients, allow_text=True, allow_card=True):
-                    log(f"posted M{quake_magnitude(chosen):.1f} earthquake at once; source={chosen.source}")
+                    quake = is_big_quake(chosen)
+                    log(f"posted {f'M{quake_magnitude(chosen):.1f} earthquake' if quake else 'building collapse'} at once; source={chosen.source}")
                     save_posted_url(state_path, chosen.link)
                     save_story_record(state_path, chosen, True)
-                    save_quake(state_path, chosen)
+                    if quake:
+                        save_quake(state_path, chosen)
                     return 0
         novel = [story for story in novel if story not in depremler]
     # Rule book (GOREV-Haber-Merkezi.md) is the bot's main task:

@@ -1118,3 +1118,12 @@ Kullanıcı: "Şehitlerimizle alakalı haberleri aniden paylaş, geçmişte de o
 - **Anma günleri (günü başlayınca, beklemeden):** 5 Ocak Fethi Sekin, 27 Şubat İdlib, 31 Mart Savcı Mehmet Selim Kiraz, 24 Mayıs Bingöl, 9 Haziran Öğretmen Aybüke Yalçın, 20 Temmuz Kıbrıs, 11 Ağustos Eren Bülbül ve Ferhat Gedik, 3 Ekim Aktütün, 21 Ekim Dağlıca, 11 Kasım C-130, 10 Aralık Beşiktaş, 17 Aralık Kayseri, 22 Aralık Sarıkamış; ayrıca 12.01 12 Ocak 2024 Pençe-Kilit, 14.02 Gara Şehitlerimiz, 17.02 17 Şubat 2016 Ankara, 4.03 4 Mart 2021 Bitlis, 4.04 4 Nisan 1953 Dumlupınar, 31.05 31 Mayıs 2017 Şırnak, 6.07 6 Temmuz 2025 Pençe-Kilit, 14.07 14 Temmuz 2011 Silvan, 26.08 26 Ağustos 2016 Cizre, 5.09 5 Eylül 2012 Afyonkarahisar, 6.09 6 Eylül 2015 Dağlıca, 8.09 8 Eylül 2015 Iğdır, 19.10 19 Ekim 2011 Çukurca. (18 Mart ve 15 Temmuz zaten vardı.)
 - Bu günlerde internetten görsel alınmaz (siyasetçi fotoğrafı çıkıyordu). Kartta `/state/ozel-gun/<gün>.jpg` varsa o, yoksa botun kendi kartı kullanılır; resimler elle seçilmiştir (siyasetçi yok). Sarıkamış resmi kullanıcıdan.
 - **Siyasiler konmaz (kullanıcı, 2026-12-22):** Milli günler ve anma günlerinde internetten görsel alınmaz; kandil, cuma ve diğer günlerde siyasetçi/yönetici geçen sonuçlar elenir.
+
+## Deprem ve çöken bina haberleri (2026-12-22)
+
+Kullanıcı: "Deprem ya da çöken binalar oluyor, misal Konya'da; bu haberi de aniden paylaş, paylaşımları arası da 3 saat 15 dk olsun."
+
+- **Çöken bina:** Türkiye'de yeni bir bina, apartman, inşaat vb. çöktüğünde haber sırasını beklemeden hemen paylaşılır. Aynı ildeki aynı çökme 7 gün içinde bir kez paylaşılır. Neden çöktü, gözaltı, dava, ilan, uzman yorumu gibi haberler hemen paylaşılmaz. Kapatmak için `COLLAPSE_IMMEDIATE=false`.
+- **Deprem:** 5 ve üzeri (`DEPREM_HEMEN_MIN_MAG`) hemen paylaşılır.
+- **Ara:** Deprem ve çökme paylaşımları birbirinden en az 3 saat 15 dakika sonra gider (`DEPREM_MIN_INTERVAL_MINUTES=195`); komik, viral gibi diğer anlık paylaşımları beklemez.
+- Derinlik (km), uzaklık, saat ve tarih deprem büyüklüğü sayılmaz (22 Aralık'ta Bursa haberinde 6,29 sayısı büyüklük sanılmıştı).

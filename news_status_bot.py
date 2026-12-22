@@ -2349,7 +2349,7 @@ FIXED_DAYS = {
     # 2026-12-22 kullanici: gecmisteki sehit gunleri de gunu gelince paylasilsin (Sarikamis ornegi)
     "12-22": "sarikamis", "01-05": "fethi_sekin", "02-27": "idlib", "05-24": "bingol",
     "07-20": "kibris", "08-11": "eren_bulbul", "10-03": "aktutun", "10-21": "daglica", "11-11": "c130",
-    "12-10": "besiktas", "12-17": "kayseri",
+    "12-10": "besiktas", "12-17": "kayseri", "06-09": "aybuke_yalcin", "03-31": "kiraz",
     "01-12": "pence_2024",
     "02-14": "gara",
     "02-17": "merasim",
@@ -2364,9 +2364,9 @@ FIXED_DAYS = {
     "09-08": "igdir",
     "10-19": "cukurca",
 }
-# Kullanici: "sehit olarak polis ve asker olsun" (ogretmen, savci, TUSAS gunleri bu yuzden yok)
+# Kullanici: "sehit olarak polis ve asker olsun", sonra "ogretmen savci da ekleyebilirsin"
 MARTYR_DAYS = {"sarikamis", "fethi_sekin", "idlib", "bingol", "kibris", "eren_bulbul", "aktutun",
-               "daglica", "c130", "besiktas", "kayseri",
+               "daglica", "c130", "besiktas", "kayseri", "aybuke_yalcin", "kiraz",
                "pence_2024", "gara", "merasim", "bitlis", "dumlupinar", "senoba", "metan", "silvan", "cizre", "afyon", "daglica_2015", "igdir", "cukurca"}
 # key: (card title, card subtitle, theme, caption). Themes: din / milli / anma / ozel
 SPECIAL_DAY_TEXT = {
@@ -2467,6 +2467,12 @@ SPECIAL_DAY_TEXT = {
     "idlib": ("27 Şubat 2020 İdlib", "Şehitlerimizi Rahmet ve Minnetle Anıyoruz", "anma",
               "27 Şubat 2020'de İdlib'deki hava saldırısında şehit olan kahraman askerlerimizi rahmet ve minnetle "
               "anıyorum. Ruhları şad olsun."),
+    "aybuke_yalcin": ("Şehit Öğretmen Aybüke Yalçın", "Rahmet ve Minnetle Anıyoruz", "anma",
+                      "9 Haziran 2017'de Batman Kozluk'taki terör saldırısında şehit olan öğretmenimiz Şenay Aybüke Yalçın'ı "
+                      "rahmet ve minnetle anıyorum. Ruhu şad olsun."),
+    "kiraz": ("Şehit Savcı Mehmet Selim Kiraz", "Rahmet ve Minnetle Anıyoruz", "anma",
+              "31 Mart 2015'te İstanbul Adliyesi'nde teröristlerin şehit ettiği Cumhuriyet Savcımız Mehmet Selim Kiraz'ı "
+              "rahmet ve minnetle anıyorum. Ruhu şad olsun."),
     "bingol": ("24 Mayıs 1993 Bingöl", "33 Şehidimizi Rahmet ve Minnetle Anıyoruz", "anma",
                "24 Mayıs 1993'te Bingöl-Elazığ karayolunda teröristlerin yolunu kesip şehit ettiği 33 askerimizi rahmet ve "
                "minnetle anıyorum. Ruhları şad olsun."),

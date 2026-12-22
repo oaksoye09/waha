@@ -542,9 +542,25 @@ def is_disaster_now(story: Story) -> bool:
     return is_big_quake(story) or is_collapse_news(story)
 
 
+# 2026-12-22: sunucudaki yedek bot da paylasabiliyor (Konya haberi 16:01); onun paylasimi bu botun
+# kaydinda olmadigi icin son deprem/cokme ve sehit saati WhatsApp Durum gecmisinden de okunur.
+STATUS_SEEN: dict[str, float] = {}
+
+
+def note_status_seen(headline: str, stamp: float) -> None:
+    kind = None
+    if headline.startswith(MARTYR_LINE):
+        kind = "martyr"
+    elif _collapse_title(headline) or quake_magnitude(Story(title=headline, link="", source="", published=None, summary="",
+                                                            video_url=None, score=0)) >= DEPREM_HEMEN_MIN_MAG:
+        kind = "disaster"
+    if kind:
+        STATUS_SEEN[kind] = max(STATUS_SEEN.get(kind, 0.0), stamp)
+
+
 def last_disaster_post(path: str) -> float | None:
     """Hemen paylasilan son deprem/cokme haberi (aralarindaki 3 saat 15 dk bundan sayilir)."""
-    stamps = []
+    stamps = [STATUS_SEEN["disaster"]] if "disaster" in STATUS_SEEN else []
     for record in _read_state(path).values():
         if not record.get("disaster"):
             continue
@@ -1789,8 +1805,8 @@ def last_instant_post(path: str) -> float | None:
 
 
 def last_martyr_post(path: str) -> float | None:
-    """Newest martyr news post from this bot's records."""
-    stamps = []
+    """Newest martyr news post from this bot's records or the shared Status history."""
+    stamps = [STATUS_SEEN["martyr"]] if "martyr" in STATUS_SEEN else []
     for record in _read_state(path).values():
         if not record.get("martyr"):
             continue
@@ -1913,6 +1929,7 @@ def previously_posted(session: str, h: dict[str, str]) -> tuple[set[str], set[st
                 try:
                     if stamp and dt.datetime.fromtimestamp(float(stamp), tz=dt.timezone.utc) >= recent_cutoff:
                         recent_titles.append(headline)
+                        note_status_seen(headline, float(stamp))
                 except (TypeError, ValueError, OSError, OverflowError):
                     pass
         # WAHA may return only a bounded recent window even when a larger offset is requested.

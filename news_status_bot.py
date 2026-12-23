@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import concurrent.futures
 import threading
+import calendar
 import datetime as dt
 import email.utils
 import html
@@ -1106,18 +1107,29 @@ STORY_DETAILS_HARD_MAX = 700    # a single long first sentence may run up to thi
 _JUNK_PARAGRAPH = re.compile(r"çerez|cookie|abone ol|tüm hakları|copyright|©|reklam|giriş yap|üye ol|bizi takip|whatsapp kanal|google news|haberin devamı|ilgili haber", re.IGNORECASE)
 
 
+# "7." (7. kat), "Dr.", "No." look like a full stop but the sentence goes on (user, 2026-12-23: "Yurdun 7." was posted cut)
+_NOT_AN_END_RE = re.compile(r"(?:^|[\s(])(?:\d{1,3}|Dr|Prof|Doç|Av|Op|Uzm|Yrd|Öğr|Sn|No|Mah|Cad|Sok|Sk|Blv|Apt|Alb|Yb|Bnb|Yzb|Ütğm|Tğm|Astsb|Uzm|Çvş|Onb|vb|vs|bkz)\.$", re.IGNORECASE)
+
+
 def _sentence_complete(sentence: str) -> bool:
     """Ends like a finished sentence, not a feed's "..." cut-off."""
     tail = sentence.rstrip(" \"'”’»)")
     if not tail or tail.endswith(("...", "…", "[…]", "[...]")):
         return False
-    return tail[-1] in ".!?"
+    return tail[-1] in ".!?" and not _NOT_AN_END_RE.search(tail)
 
 
 def complete_sentences(text: str, limit: int = STORY_DETAILS_MAX_CHARS, hard_max: int = STORY_DETAILS_HARD_MAX) -> str:
     """Whole sentences only, up to about `limit` characters; never stops mid-sentence."""
     text = re.sub(r"\s+", " ", text).strip()
     sentences = [part.strip() for part in re.split(r"(?:(?<=[.!?])|(?<=[.!?][\"'”’»)]))\s+(?=[\"'“‘«(A-ZÇĞİÖŞÜ0-9])", text) if part.strip()]
+    joined: list[str] = []
+    for part in sentences:  # "7." + "Cadde'de ..." is one sentence
+        if joined and _NOT_AN_END_RE.search(joined[-1]):
+            joined[-1] += " " + part
+        else:
+            joined.append(part)
+    sentences = joined
     # Drop a trailing fragment the feed cut off ("...", or no closing punctuation)
     while sentences and not _sentence_complete(sentences[-1]):
         sentences.pop()
@@ -1262,7 +1274,16 @@ def story_details(story: Story) -> str:
             return ""
         return text
 
-    return useful(story.summary) or useful(page_description(story.link)) or useful(page_paragraphs(story.link))
+    first = useful(story.summary)
+    plain = re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]*>", " ", story.summary or ""))).strip()
+    if first and _sentence_complete(plain) and len(first) >= 120:
+        return first
+    # The feed cut its summary short (or it says very little): the page itself usually has the whole text
+    second = useful(page_description(story.link))
+    best = max(first, second, key=len)
+    if len(best) < 120:
+        best = max(best, useful(page_paragraphs(story.link)), key=len)
+    return best
 
 
 def page_image(article_url: str) -> str | None:
@@ -2220,6 +2241,122 @@ def _wrap(draw, text: str, font, width: int) -> list[str]:
     return lines
 
 
+def event_photo(story: "Story") -> tuple[bytes, str] | None:
+    """User (2026-12-23): "kart haberle alakali olsun". The real photo of the same event from another outlet
+    (news search, last 36 hours, clearly the same headline): (image bytes, outlet)."""
+    from urllib.parse import parse_qs, quote
+    query = re.sub(r"\s+", " ", re.sub(r"[^\w\s'’]", " ", re.sub(r"(?i)son\s+dak[iıİ]ka", " ", story.title))).strip()[:110]
+    if len(query) < 15:
+        return None
+    try:
+        reply = requests.get(f"https://www.bing.com/news/search?format=rss&setlang=tr&cc=TR&q={quote(query)}", headers={"User-Agent": "Mozilla/5.0"}, timeout=15)
+        entries = feedparser.parse(reply.content).entries
+    except Exception as exc:
+        log(f"news photo search failed ({type(exc).__name__})")
+        return None
+    found = []
+    for entry in entries[:15]:
+        stamp = entry.get("published_parsed")
+        if not stamp or time.time() - calendar.timegm(stamp) > 36 * 3600:
+            continue
+        title = html.unescape(entry.get("title", ""))
+        close = headline_similarity(story.title, title)
+        if close >= 0.6 and same_event(story.title, title):
+            link = entry.get("link", "")
+            found.append((close, parse_qs(urlparse(link).query).get("url", [link])[0]))
+    for _close, link in sorted(found, reverse=True)[:5]:
+        try:
+            url = page_image(link)
+            if not url or re.search(r"temsili|arsiv|arşiv|son-?dakika\.", url, re.I):
+                continue
+            data, _kind = download_image_bytes(url)
+            from io import BytesIO
+            from PIL import Image
+            if min(Image.open(BytesIO(data)).size) >= 350:
+                return data, urlparse(link).netloc.removeprefix("www.")
+        except Exception:
+            continue
+    return None
+
+
+def shows_event(story: "Story", photo: bytes) -> bool:
+    """User (2026-12-23): "goruntu temsili ise belirtsin, degilse belirtmesin". Outlets often use archive pictures too, so
+    models that can see look at it; anything not clearly the event itself is labelled."""
+    base = os.getenv("NEWS_CHECKER_URL") or re.sub(r":\d+/?$", ":8792", os.getenv("IG_READER_URL", ""))
+    if not base:
+        return False
+    try:
+        from io import BytesIO
+        from PIL import Image
+        small = Image.open(BytesIO(photo)).convert("RGB")
+        small.thumbnail((640, 640))
+        output = BytesIO()
+        small.save(output, format="JPEG", quality=65)
+        reply = requests.post(f"{base}/denetle", json={"tur": "resim", "baslik": card_title(story), "ozet": story.summary[:500],
+                                                       "resim": base64.b64encode(output.getvalue()).decode("ascii")}, timeout=130)
+        reply.raise_for_status()
+        return reply.json().get("karar") == "evet"
+    except Exception as exc:
+        log(f"photo check failed ({type(exc).__name__}); labelled as symbolic")
+        return False
+
+
+def make_photo_card(story: "Story", breaking: bool, photo: bytes, credit: str, symbolic: bool) -> bytes | None:
+    """News card with a picture on top. `symbolic`: the picture is not from this event, and the card says so."""
+    try:
+        from io import BytesIO
+        from PIL import Image, ImageDraw, ImageOps
+        picture = ImageOps.fit(Image.open(BytesIO(photo)).convert("RGB"), (1080, 700), Image.LANCZOS)
+    except Exception as exc:
+        log(f"photo card failed ({type(exc).__name__}); using the plain card")
+        return None
+    width, height, margin = 1080, 1350, 64
+    base, accent = (10, 20, 40), (211, 38, 38) if breaking else (38, 92, 170)  # user liked the blue card: always blue, only the badge turns red
+    image = Image.new("RGB", (width, height), base)
+    image.paste(picture, (0, 0))
+    fade = Image.linear_gradient("L").resize((width, 260))
+    image.paste(Image.new("RGB", (width, 260), base), (0, 440), fade)
+    draw = ImageDraw.Draw(image)
+    badge_font = _card_font(40)
+    badge = "SON DAKİKA" if breaking else card_topic(story)
+    draw.rounded_rectangle([margin, 640, margin + int(draw.textlength(badge, font=badge_font)) + 48, 710], radius=14, fill=accent)
+    draw.text((margin + 24, 675), badge, font=badge_font, fill=(255, 255, 255), anchor="lm")
+    if symbolic:
+        note_font = _card_font(32)
+        note = "Temsili görsel"
+        note_width = int(draw.textlength(note, font=note_font)) + 36
+        draw.rounded_rectangle([width - 28 - note_width, 28, width - 28, 82], radius=12, fill=(0, 0, 0))
+        draw.text((width - 28 - note_width // 2, 55), note, font=note_font, fill=(255, 255, 255), anchor="mm")
+    title = card_title(story)
+    for size in (66, 60, 54, 48, 42, 36):
+        title_font = _card_font(size)
+        lines = _wrap(draw, title, title_font, width - 2 * margin)
+        if len(lines) * size * 1.24 <= 440:
+            break
+    y = 750
+    for line in lines[:10]:
+        draw.text((margin, y), line, font=title_font, fill=(255, 255, 255))
+        y += int(size * 1.24)
+    small = _card_font(30)
+    source = story.page_name if story.source.startswith(SOCIAL_PREFIXES) and story.page_name else story.source
+    stamp = (story.published or dt.datetime.now(dt.timezone.utc)).astimezone(dt.timezone(dt.timedelta(hours=3))).strftime("%d.%m.%Y %H:%M")
+    draw.line([(margin, height - 130), (width - margin, height - 130)], fill=(255, 255, 255), width=2)
+    draw.text((margin, height - 95), f"Kaynak: {source}"[:40], font=small, fill=(235, 235, 235), anchor="lm")
+    draw.text((width - margin, height - 95), stamp, font=small, fill=(235, 235, 235), anchor="rm")
+    if credit:
+        draw.text((margin, height - 50), f"Görsel: {credit}"[:62], font=_card_font(26), fill=(190, 190, 190), anchor="lm")
+    output = BytesIO()
+    image.save(output, format="JPEG", quality=90)
+    return output.getvalue()
+
+
+def card_title(story: "Story") -> str:
+    """Headline for a card: no "Son dakika" prefix and no emoji (the card font draws those as empty boxes)."""
+    title = re.sub(r"[\U0001F000-\U0001FAFF\u2600-\u27BF\u2B00-\u2BFF\uFE0F\u200D\u20E3]", " ", story.title)
+    title = re.sub(r"(?i)^\s*son\s+dak[iıİI]ka\b(?:\s+haber(?:[iıİI]|ler[iıİI])\b)?\s*[:!\-–|]*\s*", "", title)
+    return re.sub(r"\s+", " ", title).strip()
+
+
 def make_news_card(story: "Story", breaking: bool) -> bytes | None:
     """A plain news card for a story without its own image: topic, headline, source.
 
@@ -2246,7 +2383,7 @@ def make_news_card(story: "Story", breaking: bool) -> bytes | None:
     topic_font = _card_font(40)
     draw.text((margin, 260), card_topic(story), font=topic_font, fill=(255, 214, 102), anchor="lm")
     draw.line([(margin, 300), (width - margin, 300)], fill=(255, 255, 255), width=3)
-    title = re.sub(r"\s+", " ", re.sub(r"(?i)^\s*son\s+dak[iıİI]ka\b(?:\s+haber(?:[iıİI]|ler[iıİI])\b)?\s*[:!\-–|]*\s*", "", story.title)).strip()
+    title = card_title(story)
     for size in (76, 68, 60, 54, 48, 42):
         title_font = _card_font(size)
         lines = _wrap(draw, title, title_font, width - 2 * margin)
@@ -2391,7 +2528,13 @@ def post_story(story: Story, session: str, h: dict[str, str], recipients: list[s
             log(f"image status failed; skipping story rather than posting text-only news ({type(exc).__name__})")
             return False
     if allow_card:
-        card = make_news_card(story, is_breaking(story))
+        card = None
+        real = event_photo(story)
+        if real:
+            card = make_photo_card(story, is_breaking(story), real[0], real[1], symbolic=not shows_event(story, real[0]))
+            if card:
+                log(f"news card with the event's own photo from {real[1]}")
+        card = card or make_news_card(story, is_breaking(story))
         if card:
             body = {"file": {"mimetype": "image/jpeg", "data": base64.b64encode(card).decode("ascii"), "filename": "news-card.jpg"}, "caption": f"{story.title}\n{attribution}"}
             if recipients is not None:

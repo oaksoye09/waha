@@ -169,15 +169,19 @@ def system_prompt(name=None):
         if kadin_mi(name):
             hitap += (f"KESIN BILGI: {_on_ad(name)} bir KADIN. Ona asla 'Bey', 'Bay', 'Beyefendi' ya da 'Abi' deme; "
                       f"unvan gerekirse '{_on_ad(name)} Hanım' de. ")
-        elif name.get("gender"):
+        elif unvansiz_mi(name):
+            hitap += (f"KESIN BILGI: {_on_ad(name)} adı hem kadın hem erkek adı. 'Bey', 'Hanım', 'Beyefendi', 'Hanımefendi' KULLANMA; "
+                      f"sadece adıyla selamla ('Merhaba {_on_ad(name)}'). ")
+        elif name.get("gender") and _kucuk(_on_ad(name)) not in ERKEK_ADLARI:
             kadin = name["gender"] == "kadin"
-            hitap += (f"IPUCU: profil resminde bir {'kadın' if kadin else 'erkek'} görünüyor. Bunu yalnız ad iki cinste de kullanılıyorsa "
-                      f"ya da addan emin değilsen kullan ve '{'Hanımefendi' if kadin else 'Beyefendi'}' de; ad açıkça belliyse ad esastır. "
-                      "Kişi adı değilse (şirket, mağaza, grup) yine sadece 'Merhaba' de. Profil resminden kişiye hiç söz etme. ")
+            hitap += (f"IPUCU: profil resminde bir {'kadın' if kadin else 'erkek'} görünüyor. Resim yanıltıcı olabilir (kişi eşinin, çocuğunun "
+                      "ya da bir ünlünün resmini koymuş olabilir), bu yüzden AD ESASTIR: ad açıkça kadın ya da erkek adıysa resme hiç bakma. "
+                      f"Yalnız ad iki cinste de kullanılıyorsa '{'Hanımefendi' if kadin else 'Beyefendi'}' diyebilirsin; sohbette aksini gösteren "
+                      "bir şey varsa ya da şüphen varsa ünvan kullanma, sadece adıyla selamla. Kişi adı değilse (şirket, mağaza, grup) "
+                      "sadece 'Merhaba' de. Profil resminden kişiye hiç söz etme. ")
     elif name and CFG.get("use_names", True) and name.get("gender"):
-        hitap = ("Karşı tarafın adı bilinmiyor; profil resminde " + ("bir erkek" if name["gender"] == "erkek" else "bir kadın")
-                 + " görünüyor. Selamlarken " + ("'Merhaba Beyefendi'" if name["gender"] == "erkek" else "'Merhaba Hanımefendi'")
-                 + " de, ad uydurma; geri kalanında 'siz' diye kibar hitap et. ")
+        hitap = ("Karşı tarafın adı bilinmiyor. Profil resmi yanıltıcı olabileceği için 'Beyefendi/Hanımefendi' deme, "
+                 "sadece 'Merhaba' de, ad uydurma; geri kalanında 'siz' diye kibar hitap et. ")
     return (
         hitap +
         f"Şu an Türkiye saatiyle {n.strftime('%d.%m.%Y')} {GUNLER[n.weekday()]}, saat {n.strftime('%H:%M')}. "
@@ -685,6 +689,13 @@ KADIN_ADLARI = {"güler", "ebru", "ayşe", "fatma", "emine", "hatice", "zeynep",
                 "selma", "sevim", "serpil", "şerife", "tülay", "yasemin", "yeliz", "zeliha", "dilek", "fadime", "hülya", "hanife"}
 
 
+ERKEK_ADLARI = {"ali", "mehmet", "ahmet", "mustafa", "hüseyin", "hasan", "ibrahim", "ismail", "osman", "yusuf", "murat", "ömer",
+                "ramazan", "halil", "süleyman", "abdullah", "mahmut", "recep", "salih", "fatih", "kadir", "emre", "hakan", "adem",
+                "kemal", "orhan", "burak", "serkan", "gökhan", "yaşar", "yunus", "metin", "bayram", "cemal", "erkan", "erdal", "volkan",
+                "tuncay", "selim", "serdar", "uğur", "onur", "bilal", "veli", "cengiz", "güven", "levent", "mesut", "sinan"}
+IKI_CINS = {"deniz", "derya", "umut", "evren", "özgür", "ilkay", "olcay", "tuna", "yağmur", "güneş", "ekin", "toprak", "kıvanç", "devrim",
+            "eren", "nur", "suat", "servet", "ismet", "hikmet", "cihan", "gökçe", "doğa", "ege",
+            "ufuk", "yücel", "muzaffer", "nusret", "çağlar", "sezer", "ayhan", "günay"}
 YAKIN_SOZ = {"annem", "babam", "anne", "baba", "eşim", "aşkım", "hayatım", "sevgilim", "ablam", "abim", "kardeşim", "oğlum", "kızım",
              "dedem", "ninem", "anneanne", "babaanne", "teyzem", "halam", "amcam", "dayım", "yeğenim", "abla", "abi", "teyze", "amca",
              "hala", "dayı", "yenge", "yengem", "hanım", "bey"}
@@ -703,9 +714,21 @@ def kadin_mi(name):
     return _kucuk(_on_ad(name)) in KADIN_ADLARI if name else False
 
 
+def unvansiz_mi(name):
+    """Ad iki cinste de kullaniliyorsa unvan yazilmaz (resim de yaniltabilir)."""
+    n = _kucuk(_on_ad(name))
+    return n in IKI_CINS
+
+
 def hitap_duzelt(t, name):
-    """Kadina 'Ad Bey' / 'Beyefendi' yazildiysa gonderilmeden duzeltir."""
-    if not t or not kadin_mi(name):
+    """Kadina 'Ad Bey' / 'Beyefendi' yazildiysa gonderilmeden duzeltir; cinsiyet belirsizse unvani siler."""
+    if not t or not name:
+        return t
+    if unvansiz_mi(name):
+        ad = _re.escape(_on_ad(name))
+        t = _re.sub(r"\b(" + ad + r")\s+(?:[Bb]eyefendi|[Bb]ey|[Bb]ay|[Hh]anımefendi|[Hh]anım|[Bb]ayan)\b", r"\1", t)
+        return _re.sub(r"\b([Mm]erhaba|[Ss]elam|[Gg]ünaydın|[İi]yi (?:günler|akşamlar|geceler))\s+(?:[Bb]eyefendi|[Hh]anımefendi)\b", r"\1", t)
+    if not kadin_mi(name):
         return t
     ad = _on_ad(name)
     t = _re.sub(r"\b(" + _re.escape(ad) + r")\s+(?:[Bb]eyefendi|[Bb]ey|[Bb]ay|[Aa]bi|[Aa]ğabey)\b", r"\1 Hanım", t)
@@ -1290,8 +1313,9 @@ def _resim_yolu():
 
 
 def photo_gender(phone):
-    """2026-12-23 kullanici: "resme bir kere baksin ama her zaman": herkesin resmine bir kez bakilir, sonuc kalici hatirlanir.
-    Numara acik yazilmaz (ozeti tutulur), resim kaydedilmez. Resmi olmayana 30 gun sonra, hata olana sonraki mesajda yeniden bakilir."""
+    """2026-12-23 kullanici: "resme bir kere baksin ama her zaman": her kisinin her ayri yazismasinda (son bakistan 6 saat sonra)
+    resme bir kez bakilir; ayni yazismada yeniden bakilmaz. Resim yaniltabilir (erkek kadin resmi koyabilir): AD her zaman once gelir.
+    Numara acik yazilmaz (ozeti tutulur), resim kaydedilmez. Bakilamazsa eski sonuc kullanilir."""
     import hashlib
     k = hashlib.sha256(str(phone).encode()).hexdigest()[:20]
     def oku():
@@ -1300,11 +1324,11 @@ def photo_gender(phone):
         except Exception:
             return {}
     h = oku().get(k)
-    if h and (h[0] != "yok" or time.time() - h[1] < 30 * 86400):
+    if h and time.time() - h[1] < 6 * 3600:
         return h[0] if h[0] in ("erkek", "kadin") else None
     g = _photo_gender(phone)
     if g == "hata":
-        return None
+        return h[0] if h and h[0] in ("erkek", "kadin") else None
     try:
         with _RESIM_KILIT:
             d = oku(); d[k] = [g, int(time.time())]

@@ -685,19 +685,14 @@ KADIN_ADLARI = {"güler", "ebru", "ayşe", "fatma", "emine", "hatice", "zeynep",
                 "selma", "sevim", "serpil", "şerife", "tülay", "yasemin", "yeliz", "zeliha", "dilek", "fadime", "hülya", "hanife"}
 
 
-ERKEK_ADLARI = {"ali", "mehmet", "ahmet", "mustafa", "hüseyin", "hasan", "ibrahim", "ismail", "osman", "yusuf", "murat", "ömer",
-                "ramazan", "halil", "süleyman", "abdullah", "mahmut", "recep", "salih", "fatih", "kadir", "emre", "hakan", "adem",
-                "kemal", "orhan", "burak", "serkan", "gökhan", "yaşar", "yunus", "metin", "bayram", "cemal", "erkan", "erdal", "volkan",
-                "tuncay", "selim", "serdar", "uğur", "onur", "bilal", "veli", "cengiz", "güven", "olcay", "levent", "mesut", "sinan"}
 YAKIN_SOZ = {"annem", "babam", "anne", "baba", "eşim", "aşkım", "hayatım", "sevgilim", "ablam", "abim", "kardeşim", "oğlum", "kızım",
              "dedem", "ninem", "anneanne", "babaanne", "teyzem", "halam", "amcam", "dayım", "yeğenim", "abla", "abi", "teyze", "amca",
              "hala", "dayı", "yenge", "yengem", "hanım", "bey"}
 
 
-def ad_belirsiz(n):
-    """Addan cinsiyet belli degilse True: o zaman profil resmine bakilir (kullanici 2026-12-23: "gerekirse resmine baksin")."""
-    w = [_kucuk(x).strip(".,") for x in (n or "").split()]
-    return bool(w) and _kucuk(_on_ad(n)) not in (KADIN_ADLARI | ERKEK_ADLARI) and not any(x in YAKIN_SOZ for x in w)
+def yakin_mi(n):
+    """'Annem', 'Ayse Teyze' gibi kayitlarda resme gerek yok: hitap zaten bellidir."""
+    return any(_kucuk(x).strip(".,") in YAKIN_SOZ for x in (n or "").split())
 
 
 def _kucuk(t):
@@ -1286,14 +1281,50 @@ def lid_to_phone(lid):
 NAME_CACHE = {}
 
 
+_RESIM_KILIT = threading.Lock()
+
+
+def _resim_yolu():
+    d = os.path.dirname(os.path.abspath(E.get("AR_RESIM_KAYIT", "") or ("/data/x" if os.path.isdir("/data") else __file__)))
+    return os.path.join(d, "resim-hitap.json")
+
+
 def photo_gender(phone):
-    """Profil resminde tek bir yetiskin acikca gorunuyorsa 'erkek'/'kadin', yoksa None. Resim kaydedilmez."""
+    """2026-12-23 kullanici: "resme bir kere baksin ama her zaman": herkesin resmine bir kez bakilir, sonuc kalici hatirlanir.
+    Numara acik yazilmaz (ozeti tutulur), resim kaydedilmez. Resmi olmayana 30 gun sonra, hata olana sonraki mesajda yeniden bakilir."""
+    import hashlib
+    k = hashlib.sha256(str(phone).encode()).hexdigest()[:20]
+    def oku():
+        try:
+            return json.load(open(_resim_yolu(), encoding="utf-8"))
+        except Exception:
+            return {}
+    h = oku().get(k)
+    if h and (h[0] != "yok" or time.time() - h[1] < 30 * 86400):
+        return h[0] if h[0] in ("erkek", "kadin") else None
+    g = _photo_gender(phone)
+    if g == "hata":
+        return None
+    try:
+        with _RESIM_KILIT:
+            d = oku(); d[k] = [g, int(time.time())]
+            y = _resim_yolu()
+            with open(y + ".y", "w", encoding="utf-8") as f:
+                json.dump(d, f)
+            os.replace(y + ".y", y)
+    except Exception as e:
+        log(f"resim kaydi yazilamadi: {str(e)[:60]}")
+    return g if g in ("erkek", "kadin") else None
+
+
+def _photo_gender(phone):
+    """Resimde tek bir yetiskin acikca gorunuyorsa 'erkek'/'kadin'; 'belirsiz', resim yoksa 'yok', bakilamadiysa 'hata'."""
     import base64
     try:
         r = waha(f"/api/contacts/profile-picture?session={SESSION}&contactId={phone}%40c.us") or {}
         pic = r.get("profilePictureURL") or r.get("url")
         if not pic:
-            return None
+            return "yok"
         with urllib.request.urlopen(urllib.request.Request(pic, headers={"User-Agent": "Mozilla/5.0"}), timeout=20) as f:
             data = f.read(2_000_000)
         uri = "data:image/jpeg;base64," + base64.b64encode(data).decode()
@@ -1304,9 +1335,9 @@ def photo_gender(phone):
             {"type": "image_url", "image_url": {"url": uri}}]}], 400, 0).upper()
     except Exception as e:
         log(f"profil resmi incelenemedi: {str(e)[:60]}")
-        return None
+        return "hata"
     if "BELIRSIZ" in out or ("ERKEK" in out) == ("KADIN" in out):
-        return None
+        return "belirsiz" if out.strip() else "hata"
     return "erkek" if "ERKEK" in out else "kadin"
 
 
@@ -1332,7 +1363,7 @@ def contact_name(chat):
         else:
             g = photo_gender(phone)
             info = {"gender": g, "source": "resim"} if g else None
-        if info and info.get("name") and ad_belirsiz(info["name"]):
+        if info and info.get("name") and not yakin_mi(info["name"]):
             g = photo_gender(phone)
             if g:
                 info["gender"] = g

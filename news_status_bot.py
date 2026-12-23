@@ -2771,12 +2771,22 @@ def _tells_past_year(text: str) -> bool:
     return any(y < now.year - (1 if now.month == 1 else 0) for y in years)
 
 
-# 2026-12-23: "Şehit Er Emin Polat Sokak" adresi yuzunden Kars'taki silahli saldiri sehit haberi sanildi -> yer adindaki "Şehit ..." sayilmaz
+# 2026-12-23: "Şehit Er Emin Polat Sokak" adresi yuzunden Kars'taki silahli saldiri sehit haberi sanildi. Kullanici: "asker polis olarak
+# şehit paylaşsın; köprü, cadde, sokak, okul, cami ismi de şehit ismi olabilir" -> yer adindaki "Şehit ..." sayilmaz
+_PLACE_NOUN = (r"(?:sokak|sokağ|cadde|bulvar|mahalle|okul|ilkokul|ortaokul|lise|üniversite|fakülte|yerleşke|kampüs|park|bahçe|koru|plaj|köprü|viyadü|tünel|baraj|"
+               r"gölet|kışla|karakol|merkezi|hastane|cami|mescid|mescit|kavşa|stad|meydan|tesis|apartman|yurdu|lojman|site|kütüphane|durağ|geçid|geçit|"
+               r"havaliman|havaalan|salon|orman|çeşme|otogar|terminal|istasyon|anıt|müze|kreş|kurs|çarşı|sahası|köyü|yolu)")
+_NAME_WORD = r"(?:(?!(?i:oldu|düştü|edildi|verdik|olan|sayısı|haberi)\b)[(\"“]?[A-ZÇĞİÖŞÜ][\w.'’\-]*[)\"”]?|er|onbaşı|çavuş|uzman|polis|asker|memuru|öğretmen)"
 _MARTYR_PLACE_RE = re.compile(
-    r"\b(?:[Şş]ehit(?:ler)?|ŞEHİT(?:LER)?)\s+"
-    r"(?:(?!(?:OLDU|DÜŞTÜ|EDİLDİ|VERDİK|Oldu|Düştü|Edildi|Verdik)\b)(?:[A-ZÇĞİÖŞÜ][\wçğıöşü.]*|er|onbaşı|çavuş|uzman|polis|asker|memuru|öğretmen)\s+){0,7}?"
-    r"(?:(?i:sokak|sokağ|cadde|bulvar|mahalle|okul|ilkokul|ortaokul|lise|anadolu|imam\s+hatip|üniversite|yerleşke|kampüs|park|köprü|kışla|karakol|"
-    r"polis\s+merkezi|hastane|cami|kavşa|kavşak|stad|meydan|tesis|apartman|yurdu|kütüphane|durağ|üst\s+geçi|alt\s+geçi|havaliman|spor\s+salon)\w*|Sk\.|Sok\.|Cd\.|Cad\.|Mah\.)")
+    r"\b(?:[Şş]ehit(?:ler)?|ŞEHİT(?:LER)?)\s+(?:"
+    # "Şehit Er Emin Polat Sokak", "ŞEHİT POLİS ALİ KAYA KÖPRÜSÜ": yer sozu de buyuk harfle baslar
+    r"(?:" + _NAME_WORD + r"\s+){0,8}?(?:(?=[A-ZÇĞİÖŞÜ])(?:" + "|".join(
+        w[0].replace("i", "İ").upper() + w[1:] + "|" + w.replace("i", "İ").replace("ı", "I").upper()
+        for w in _PLACE_NOUN[3:-1].split("|")) + r")\w*|Sk\.|Sok\.|Cd\.|Cad\.|Mah\.|Blv\.)"
+    # "Şehit Polis Ali Kaya'nın adı verilen köprü", "... adını taşıyan okul"
+    r"|(?:" + _NAME_WORD + r"\s+){1,8}?(?:ad|ism)[ıi]\w*\s+(?:veril|taşı)\w*"
+    # tamami kucuk harfle yazilmis adres
+    r"|(?:(?!oldu|düştü|edildi|verdik|olan|sayısı)[a-zçğıöşü]+\s+){1,5}?(?:sokak|sokağ|cadde|bulvar|mahallesi|köprüsü|okulu|ilkokulu|ortaokulu|lisesi|camii|camisi|parkı|bahçesi)\w*)")
 
 
 def is_martyr_news(story: "Story") -> bool:

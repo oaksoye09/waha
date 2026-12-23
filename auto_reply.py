@@ -42,7 +42,6 @@ assert not set(HERMES_SIMGELER) & set(CLAW_SIMGELER)
 # 2026-12-21 kullanici: "ikisinin listesini birbirine ekle, zaten adlari yaziyor" -> ikisi de TUM listeden secer;
 # kimin cevap verdigi simgeden degil 'Hermes:' / 'Claw:' adindan anlasilir (eski adsiz hayvan simgeli mesajlar Claw sayilir)
 TUM_SIMGELER = HERMES_SIMGELER + CLAW_SIMGELER + ("🤖",)   # 2026-12-21 kullanici: robot da olsun
-_SON_SIMGELER = []  # ard arda ayni simge gelmesin
 TUM_ONEKLER = ESKI_ONEKLER + TUM_SIMGELER
 
 
@@ -58,24 +57,21 @@ def _claw_onek(p):
 
 # 2026-12-21 kullanici: "adlarini kaldir, kimin oldugu onemli degil; anlamam icin ufak bir ayrinti yap" ->
 # Hermes: "<simge> metin", Claw: "<simge>· metin" (simgeden hemen sonra kucuk nokta). Eski 'Claw:' adli mesajlar da Claw.
-CLAW_ISARET = "\u00b7"
+# 2026-12-23 kullanici: rastgele simge bitti; Hermes yalniz "🤖 ", Claw "🤖• ". Eski ince nokta da Claw sayilir.
+CLAW_ISARET = "\u2022"
+ESKI_CLAW_ISARET = "\u00b7"
+BOT_SIMGE = "🤖"
 
 
 def _claw_mesaj(b):
     b = (b or "").strip()
-    return "Claw:" in b[:15] or CLAW_ISARET in b[:4]
+    return "Claw:" in b[:15] or b.startswith(BOT_SIMGE + CLAW_ISARET) or ESKI_CLAW_ISARET in b[:4]
 
 
 def _rastgele(p):
     if not CFG.get("random_icons"):
         return p
-    import random
-    claw = _claw_onek(p)
-    havuz = TUM_SIMGELER
-    secim = random.choice([x for x in havuz if x not in _SON_SIMGELER] or havuz)
-    _SON_SIMGELER.append(secim)
-    del _SON_SIMGELER[:-20]
-    return secim + (CLAW_ISARET + " " if claw else " ")
+    return BOT_SIMGE + (CLAW_ISARET + " " if _claw_onek(p) else " ")
 
 
 def bot_prefix():
@@ -1042,7 +1038,7 @@ def history_of(msgs):
         if m.get("fromMe"):
             for p in ((CFG.get("prefix") or "").strip(), CLAW_PREFIX.strip()) + TUM_ONEKLER:
                 if p and text.startswith(p):
-                    text = text[len(p):].lstrip(CLAW_ISARET).strip()
+                    text = text[len(p):].lstrip(CLAW_ISARET + ESKI_CLAW_ISARET).strip()
             for ad in ("Hermes:", "Claw:"):
                 if text.startswith(ad):
                     text = text[len(ad):].strip()

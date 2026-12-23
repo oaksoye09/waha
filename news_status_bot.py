@@ -2828,16 +2828,16 @@ SCHOOL_RE = re.compile(r"\b(okul|okulda|okulun|okula|lise|lisede|ortaokul|ilkoku
 
 # 2026-12-23 kullanici: "tum patlamalari da aniden paylas" (bomba, tup, dogalgaz, maden, fabrika ...). Mecazi "patlama" ve olay sonrasi haberler degil.
 _BLAST_RE = re.compile(
-    r"\bpatlama(?:da|nın|ya|sı|sında|sının|lar|larda|dan|yla)?\b|\b(?:infilak|bombalı|canlı\s+bomba|el\s+bombası)|\bbomba\s+(?:patla|yüklü|düzenek|saldırı)|"
+    r"\bpatlama(?:da|nın|ya|sı|sında|sının|lar|larda|dan|yla)?\b|\b(?:infilak|bombalı|canlı\s+bomba)|\bel\s+bombası\w*\s+(?:\w+\s+)?(?:patla|atıl|attı|saldırı)|\bbomba\s+(?:patla|yüklü|düzenek|saldırı)|"
     r"\b(?:tüp|tüpü|bomba|bombası|gaz|doğalgaz|kazan|kazanı|kombi|mayın|mühimmat|dinamit|havai\s+fişek|tank|tanker|tankı|trafo|batarya|bataryası|akü|patlayıcı|"
     r"düzenek|jeneratör|depo|deposu|fabrika|maden)\w*\s+(?:\w+\s+)?patla(?:dı|yınca|yan|ması|masıyla)\w*", re.I)
 _BLAST_NOT_RE = re.compile(
     r"\b(?:fiyat|satış|talep|nüfus|kahkaha|gol|kredi|enflasyon|piyasa|borsa|ilgi|öfke|sevinç|rekor|turizm|ihracat|yatırım|teknoloji|yapay\s+zek[aâ]|güneş|yıldız|"
     r"süpernova|gama|ışın|duygu|trafik|siparişi?|başvuru|vaka|grip|salgın|sivilce|lastik|lastiği|tatil|rezervasyon|kira|konut|bilet|izlenme|takipçi)\w*\s+(?:\w+\s+)?(?:patlama|patladı)|"
-    r"\b(?:skandal|olay|bomba)\s+(?:transfer|iddia|açıklama|itiraf|haber|gibi)|\bbomba\s+patlat|\b(?:film|dizi|oyun|tatbikat|kontrollü\s+(?:olarak\s+)?patla)\w*", re.I)
+    r"\b(?:skandal|olay|bomba)\s+(?:transfer|iddia|açıklama|itiraf|haber|gibi)|\bbomba\s+patlat|\bpatlama\s+(?:yaptı|yapan|yapacak|yapıyor)|\b(?:kupa|lig|sezon|maç)\w*\s+(?:\w+\s+)?patlama|\b(?:film|dizi|oyun|tatbikat|kontrollü\s+(?:olarak\s+)?patla)\w*", re.I)
 _BLAST_AFTER_RE = re.compile(
     r"\b(?:yıl\s*dönüm|anma|anıldı|dava|duruşma|mahkeme|iddianame|ceza|tutuklan|ifadesi|rapor|önlem|tedbir|yıllar\s+önce|toprağa|cenaze|taziye|"
-    r"yeniden\s+gündem|kınadı|taburcu|bilirkişi)", re.I)
+    r"yeniden\s+gündem|kınadı|taburcu|bilirkişi|ele\s+geçir|bulundu|yakalandı|gözaltı|imha|olağan\s+şüpheli|soruşturma)", re.I)
 
 
 def is_explosion_now(story: "Story") -> bool:
@@ -2866,7 +2866,7 @@ _SCHOOL_PLACE_RE = re.compile(
     r"nda|nın|ün|ünde|üne|ündeki|te|teki|e|ı|ında|ına|larında|lerinde)?\b|\bsınıf(?:ta|ında|ındaki)\b|\bokul\s+(?:müdür|bahçe|çıkış|önü|kantin|servis)|"
     r"\böğretmen(?:e|i|ine|ini|in|inin|ler[ei])?\b|\bokul\s+saldırı", re.I)
 _SCHOOL_HIT_RE = re.compile(
-    r"\b(?:silahlı\s+saldır|bıçaklı\s+saldır|baltalı|satırlı|pompalı|ateş\s+aç|bıçakla|kurşun|tüfekle|silahla|rehine|katliam|okul\s+saldırı|"
+    r"\b(?:silahlı\s+saldır|bıçaklı\s+saldır|baltalı|satırlı|pompalı|ateş\s+aç|bıçakla|kurşun|tüfekle|silahla|rehine|katliam(?!\s+gibi)|okul\s+saldırı|"
     r"saldırıya\s+uğra|saldırdı|saldırı\s+düzenle|vuruldu|vurularak|vurdu|öldürüldü|bomba|molotof)|\bsaldırı\b", re.I)
 _SCHOOL_AFTER_RE = re.compile(
     r"\b(?:önlem|tedbir|genelge|protesto|eylem|iş\s+bırak|tutuklan|ifadesi|iddianame|dava|duruşma|ceza|tatbikat|eğitimi|seminer|kınadı|kınama|"

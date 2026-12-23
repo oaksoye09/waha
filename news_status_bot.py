@@ -2846,6 +2846,29 @@ _BLAST_CLIP_RE = re.compile(
     r"(?:suya|havuza)\s+at(?:ıl|ar|t|an)|hava(?:i)?\s+fişek\s+gösteri|\bşaka\b|challenge", re.I)
 
 
+def checker_says(story: "Story", kind: str) -> str:
+    """User (2026-12-23): "yanlis haber paylasilmasin". Asks the checker on the card (three free models vote) whether the
+    story really is what the rule took it for: "evet", "hayir", "bilinmiyor"; "yok" when there is no checker (other hosts)."""
+    base = os.getenv("NEWS_CHECKER_URL") or re.sub(r":\d+/?$", ":8792", os.getenv("IG_READER_URL", ""))
+    if not base:
+        return "yok"
+    try:
+        reply = requests.post(f"{base}/denetle", json={"tur": kind, "baslik": story.title, "ozet": story.summary}, timeout=130)
+        reply.raise_for_status()
+        verdict = reply.json()
+    except Exception as exc:
+        log(f"news checker unreachable ({type(exc).__name__}); the rules decide alone")
+        return "yok"
+    if verdict.get("karar") != "evet":
+        log(f"news checker: {kind}={verdict.get('karar')}; source={story.source}; reason={verdict.get('neden')}")
+    return str(verdict.get("karar"))
+
+
+def checked(stories: list["Story"], kind: str, limit: int = 4) -> list["Story"]:
+    """Only the stories the checker confirms go out at once; the others stay in the normal queue."""
+    return [story for story in stories[:limit] if checker_says(story, kind) in ("evet", "yok")]
+
+
 def is_explosion_now(story: "Story") -> bool:
     """A fresh real explosion anywhere (bomb, gas, mine, factory ...): posted at once."""
     text = unicodedata.normalize("NFC", f"{story.title} {story.summary}")
@@ -3192,6 +3215,7 @@ def main_once(args: argparse.Namespace) -> int:
     if martyrs and too_soon(last_martyr_post(state_path), "MARTYR_MIN_INTERVAL_MINUTES"):
         log(f"{len(martyrs)} martyr stories wait: last martyr post under 3h15m ago")
         martyrs = []
+    martyrs = checked(martyrs, "sehit")
     # User (2026-12-23): school attacks go out at once; two of them stay 3h15m apart
     if os.getenv("SCHOOL_ATTACK_IMMEDIATE", "true").lower() == "true":
         okul = [story for story in novel if story not in martyrs and is_school_attack_now(story)]
@@ -3199,7 +3223,7 @@ def main_once(args: argparse.Namespace) -> int:
         if okul and too_soon(last_martyr_post(state_path, "school"), "SCHOOL_MIN_INTERVAL_MINUTES"):
             log(f"{len(okul)} school attack stories wait: last one under 3h15m ago")
             okul = []
-        martyrs += okul
+        martyrs += checked(okul, "okul")
     # User (2026-12-23): every explosion goes out at once again; two of them stay 3h15m apart
     if os.getenv("BLAST_IMMEDIATE", "true").lower() == "true":
         patlama = [story for story in novel if story not in martyrs and is_explosion_now(story)]
@@ -3207,7 +3231,7 @@ def main_once(args: argparse.Namespace) -> int:
         if patlama and too_soon(last_martyr_post(state_path, "blast"), "BLAST_MIN_INTERVAL_MINUTES"):
             log(f"{len(patlama)} explosion stories wait: last one under 3h15m ago")
             patlama = []
-        martyrs += patlama
+        martyrs += checked(patlama, "patlama")
     if os.getenv("EXPLOSION_IMMEDIATE", "false").lower() == "true":
         martyrs += [story for story in novel if story not in martyrs and is_explosion_news(story)]
     if os.getenv("ATTACK_IMMEDIATE", "false").lower() == "true":  # user 2026-12-13: attacks, school attacks first
@@ -3251,6 +3275,7 @@ def main_once(args: argparse.Namespace) -> int:
     if depremler and too_soon(last_disaster_post(state_path), "DEPREM_MIN_INTERVAL_MINUTES"):
         log(f"{len(depremler)} earthquake/collapse stories wait: last one under 3h15m ago")
         depremler = []
+    depremler = [story for story in depremler if is_big_quake(story) or checked([story], "cokme")]
     if depremler:
         depremler.sort(key=lambda item: (is_big_quake(item), bool(item.video_url), bool(item.image_url), quake_magnitude(item),
                                          item.published), reverse=True)
@@ -3413,6 +3438,8 @@ def main_once(args: argparse.Namespace) -> int:
         for chosen, card in attempts:
             if not still_unposted(chosen, session, h):
                 return 0
+            if checker_says(chosen, "genel") == "evet":  # misleading, garbled or an advert: never posted
+                continue
             if not claim_story(chosen):
                 continue
             if post_story(chosen, session, h, recipients, allow_text=card and is_breaking(chosen), allow_card=card):

@@ -1819,8 +1819,9 @@ def last_post_of_kind(path: str, kind: str) -> float | None:
 
 
 def last_instant_post(path: str) -> float | None:
-    """Newest instant post (funny/viral/reaction or very important breaking) from this bot's records."""
-    stamps = []
+    """Newest instant post (funny/viral/reaction or very important breaking) from this bot's records,
+    or a martyr/school/explosion/disaster post any bot put on the shared Status."""
+    stamps = [float(x) for x in STATUS_SEEN.values()]
     for record in _read_state(path).values():
         if not record.get("breaking"):
             continue
@@ -2111,7 +2112,7 @@ def too_soon(last_posted: float | None, env_name: str) -> bool:
     if interval <= 0 or last_posted is None or os.getenv("IGNORE_POST_INTERVAL", "false").lower() == "true":
         return False
     # Runs start every 15 minutes and are often a few minutes late, so allow some slack
-    slack = float(os.getenv("POST_INTERVAL_SLACK_MINUTES", "7"))
+    slack = float(os.getenv("POST_INTERVAL_SLACK_MINUTES", "0"))
     elapsed = (time.time() - last_posted) / 60
     if elapsed < interval - slack:
         log(f"last post was {elapsed:.0f} min ago; {env_name}={interval:.0f}")
@@ -3353,26 +3354,27 @@ def main_once(args: argparse.Namespace) -> int:
     # User (2026-12-13): explosion news too
     # User (2026-12-14): martyr and explosion priority removed (too many posts); they wait in the normal queue again
     martyrs = [story for story in novel if is_martyr_news(story)] if os.getenv("MARTYR_IMMEDIATE", "true").lower() == "true" else []
-    # User (2026-12-22): breaking martyr news waits for no other post; only two martyr posts stay 3h15m apart
+    # User (2026-12-23): ALL "at once" posts share one timer: after any of them (martyr, explosion, school or armed attack,
+    # earthquake, collapse, funny, India, viral ...) the next one of any kind waits 3h15m. Same timer everywhere: last_instant_post
     os.environ.setdefault("MARTYR_MIN_INTERVAL_MINUTES", "195")
-    if martyrs and too_soon(last_martyr_post(state_path), "MARTYR_MIN_INTERVAL_MINUTES"):
-        log(f"{len(martyrs)} martyr stories wait: last martyr post under 3h15m ago")
+    if martyrs and too_soon(last_instant_post(state_path), "MARTYR_MIN_INTERVAL_MINUTES"):
+        log(f"{len(martyrs)} martyr stories wait: last at-once post under 3h15m ago")
         martyrs = []
     martyrs = checked(martyrs, "sehit")
-    # User (2026-12-23): school attacks go out at once; two of them stay 3h15m apart
+    # User (2026-12-23): school attacks go out at once (shared 3h15m timer)
     if os.getenv("SCHOOL_ATTACK_IMMEDIATE", "true").lower() == "true":
         okul = [story for story in novel if story not in martyrs and is_school_attack_now(story)]
         os.environ.setdefault("SCHOOL_MIN_INTERVAL_MINUTES", "195")
-        if okul and too_soon(last_martyr_post(state_path, "school"), "SCHOOL_MIN_INTERVAL_MINUTES"):
-            log(f"{len(okul)} school attack stories wait: last one under 3h15m ago")
+        if okul and too_soon(last_instant_post(state_path), "SCHOOL_MIN_INTERVAL_MINUTES"):
+            log(f"{len(okul)} school attack stories wait: last at-once post under 3h15m ago")
             okul = []
         martyrs += checked(okul, "okul")
-    # User (2026-12-23): every explosion goes out at once again; two of them stay 3h15m apart
+    # User (2026-12-23): every explosion goes out at once again (shared 3h15m timer)
     if os.getenv("BLAST_IMMEDIATE", "true").lower() == "true":
         patlama = [story for story in novel if story not in martyrs and is_explosion_now(story)]
         os.environ.setdefault("BLAST_MIN_INTERVAL_MINUTES", "195")
-        if patlama and too_soon(last_martyr_post(state_path, "blast"), "BLAST_MIN_INTERVAL_MINUTES"):
-            log(f"{len(patlama)} explosion stories wait: last one under 3h15m ago")
+        if patlama and too_soon(last_instant_post(state_path), "BLAST_MIN_INTERVAL_MINUTES"):
+            log(f"{len(patlama)} explosion stories wait: last at-once post under 3h15m ago")
             patlama = []
         martyrs += checked(patlama, "patlama")
     if os.getenv("EXPLOSION_IMMEDIATE", "false").lower() == "true":
@@ -3410,13 +3412,13 @@ def main_once(args: argparse.Namespace) -> int:
     # 2026-12-21 kullanici: hemen paylasilanlar (deprem, komik/hayvan, silahli saldiri videosu, Hindistan, viral)
     # kendi aralarinda en az 3 saat 15 dk; 3s15dk genel beklemeye takilmaz
     os.environ.setdefault("DEPREM_MIN_INTERVAL_MINUTES", "195")
-    # 2026-12-22 kullanici: coken binalar da hemen; deprem/cokme haberleri yalniz kendi aralarinda 3 saat 15 dk bekler
+    # 2026-12-22 kullanici: coken binalar da hemen; 2026-12-23: butun ani paylasimlarla ortak 3 saat 15 dk sayaci
     depremler = [story for story in novel if is_big_quake(story) and not quake_already_posted(state_path, story)]
     if os.getenv("COLLAPSE_IMMEDIATE", "true").lower() == "true":
         depremler += [story for story in novel if story not in depremler and is_collapse_news(story)
                       and not collapse_already_posted(state_path, story, recent_titles)]
-    if depremler and too_soon(last_disaster_post(state_path), "DEPREM_MIN_INTERVAL_MINUTES"):
-        log(f"{len(depremler)} earthquake/collapse stories wait: last one under 3h15m ago")
+    if depremler and too_soon(last_instant_post(state_path), "DEPREM_MIN_INTERVAL_MINUTES"):
+        log(f"{len(depremler)} earthquake/collapse stories wait: last at-once post under 3h15m ago")
         depremler = []
     depremler = [story for story in depremler if is_big_quake(story) or checked([story], "cokme")]
     if depremler:

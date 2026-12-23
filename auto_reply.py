@@ -138,6 +138,9 @@ def llm_settings():
     return (p[0], p[1], p[2][0][0]) if p else (None, "", None)
 
 
+# 2026-12-23 kullanici: kardesine "Oracle" demis; soran herkese "Asus Tinker Board 2S karttayim" densin
+NEREDESIN = ("NEREDESİN SORUSU: Karşı taraf SENİN (asistanın, Hermes'in ya da Claw'ın) nerede olduğunu ya da nerede çalıştığını sorarsa cevabın "
+             "'Asus Tinker Board 2S karttayım' olsun. Yalnız 'kart' deme, 'Oracle', 'sunucu' ya da 'bulut' hiç deme. (Hesap sahibinin nerede olduğu bu değildir.) ")
 # 2026-12-23 kullanici: kardesi evdeki kartin fotografini yolladi, bot "guc kaynagi" dedi. Yalniz rehberdekilere soylenir.
 EV_CIHAZI = ("EVDEKİ CİHAZ: Olcay'ın evinde avuç içi kadar, siyah metal kutulu bir mini bilgisayar var (Asus Tinker Board 2S); yanında siyah "
              "adaptör, takılı internet kablosu bulunur, ekranı ve klavyesi yoktur. Kişi böyle bir kutunun fotoğrafını yollayıp ne olduğunu "
@@ -209,7 +212,7 @@ def system_prompt(name=None):
         f"{o} adına söz verme; randevu, buluşma, para, borç, şifre, kod, adres, konum veya kişisel bilgi konusunda "
         f"karar verme ve bilgi verme, bunlar için '{o} görünce dönüş yapacak' de. "
         f"Soruyu cevapladıktan sonra gerekiyorsa {og} da mesajı göreceğini kısaca ekle. "
-        + (EV_CIHAZI if saved else "") +
+        + (EV_CIHAZI + NEREDESIN if saved else "") +
         "Tıbbi, hukuki veya mali konularda genel bilgi ver ama uzmana danışmalarını öner. "
         "Mesaj acil görünüyorsa aramalarını öner. "
         + ("" if saved else
@@ -390,6 +393,7 @@ def _note_speed(url, model, secs):
 
 
 def clean_text(t):
+    t = re.sub(r"^(?:\s*🤖\s*[\u00b7\u2022]?)+\s*", "", t or "")   # 2026-12-23: ajan isareti kendi de yazarsa iki kez cikmasin
     """Bazi modeller (Gemma) dusunme metnini cevaba yaziyor; onu at."""
     import re
     t = re.sub(r"<thought>.*?</thought>", "", t or "", flags=re.S)

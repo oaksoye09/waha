@@ -2840,10 +2840,16 @@ _BLAST_AFTER_RE = re.compile(
     r"yeniden\s+gündem|kınadı|taburcu|bilirkişi|ele\s+geçir|bulundu|yakalandı|gözaltı|imha|olağan\s+şüpheli|soruşturma)", re.I)
 
 
+# Curiosity / experiment / show clips are not news of an explosion (2026-12-23: bomb thrown into water "to see what happens").
+_BLAST_CLIP_RE = re.compile(
+    r"tepki\w*\s+ver|merak\s+ed|merak\w*\s+gider|dene(?:y|me)\s+(?:yap|ama[çc])|denemek\s+i[çc]in|"
+    r"(?:suya|havuza)\s+at(?:ıl|ar|t|an)|hava(?:i)?\s+fişek\s+gösteri|\bşaka\b|challenge", re.I)
+
+
 def is_explosion_now(story: "Story") -> bool:
     """A fresh real explosion anywhere (bomb, gas, mine, factory ...): posted at once."""
     text = unicodedata.normalize("NFC", f"{story.title} {story.summary}")
-    if not is_turkish(story) or _BLAST_AFTER_RE.search(story.title) or _BLAST_NOT_RE.search(text) or _tells_past_year(text):
+    if not is_turkish(story) or _BLAST_AFTER_RE.search(story.title) or _BLAST_NOT_RE.search(text) or _BLAST_CLIP_RE.search(story.title) or _tells_past_year(text):
         return False
     return bool(_BLAST_RE.search(story.title) or (_BLAST_RE.search(text) and re.search(r"patla|bomba|infilak", story.title, re.I)))
 

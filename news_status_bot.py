@@ -2771,9 +2771,18 @@ def _tells_past_year(text: str) -> bool:
     return any(y < now.year - (1 if now.month == 1 else 0) for y in years)
 
 
+# 2026-12-23: "Şehit Er Emin Polat Sokak" adresi yuzunden Kars'taki silahli saldiri sehit haberi sanildi -> yer adindaki "Şehit ..." sayilmaz
+_MARTYR_PLACE_RE = re.compile(
+    r"\b(?:[Şş]ehit(?:ler)?|ŞEHİT(?:LER)?)\s+"
+    r"(?:(?!(?:OLDU|DÜŞTÜ|EDİLDİ|VERDİK|Oldu|Düştü|Edildi|Verdik)\b)(?:[A-ZÇĞİÖŞÜ][\wçğıöşü.]*|er|onbaşı|çavuş|uzman|polis|asker|memuru|öğretmen)\s+){0,7}?"
+    r"(?:(?i:sokak|sokağ|cadde|bulvar|mahalle|okul|ilkokul|ortaokul|lise|anadolu|imam\s+hatip|üniversite|yerleşke|kampüs|park|köprü|kışla|karakol|"
+    r"polis\s+merkezi|hastane|cami|kavşa|kavşak|stad|meydan|tesis|apartman|yurdu|kütüphane|durağ|üst\s+geçi|alt\s+geçi|havaliman|spor\s+salon)\w*|Sk\.|Sok\.|Cd\.|Cad\.|Mah\.)")
+
+
 def is_martyr_news(story: "Story") -> bool:
     """Fresh news of Turkish soldiers/police martyred (user 2026-12-10/13: post at once, timers off)."""
     text = unicodedata.normalize("NFC", f"{story.title} {story.summary}")
+    text = _MARTYR_PLACE_RE.sub(" ", text)
     if not (MARTYR_RE.search(text) and is_turkish(story)) or MARTYR_SKIP_RE.search(text) or _tells_past_year(text):
         return False
     if not MARTYR_FORCE_RE.search(text):

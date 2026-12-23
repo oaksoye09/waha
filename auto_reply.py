@@ -393,9 +393,9 @@ def _note_speed(url, model, secs):
 
 
 def clean_text(t):
-    t = re.sub(r"^(?:\s*🤖\s*[\u00b7\u2022]?)+\s*", "", t or "")   # 2026-12-23: ajan isareti kendi de yazarsa iki kez cikmasin
     """Bazi modeller (Gemma) dusunme metnini cevaba yaziyor; onu at."""
     import re
+    t = re.sub(r"^(?:\s*🤖\s*[\u00b7\u2022]?)+\s*", "", t or "")   # 2026-12-23: ajan isareti kendi de yazarsa iki kez cikmasin
     t = re.sub(r"<thought>.*?</thought>", "", t or "", flags=re.S)
     t = re.sub(r"<think>.*?</think>", "", t, flags=re.S)
     return t.strip()

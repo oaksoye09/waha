@@ -643,6 +643,18 @@ FUNNY_MIN_SCORE = int(os.getenv("FUNNY_MIN_SCORE", "60"))
 os.environ.setdefault("FUNNY_MIN_INTERVAL_MINUTES", "195")
 
 
+# User (2026-12-23): GTA 6 posts seen on the followed social pages go out at once (shared 3h15m timer)
+GTA6_RE = re.compile(r"(?<!\w)#?(?:gta|grand\s+theft\s+auto)\s*[-:]?\s*(?:6|v[iı]\u0307?)(?![\w])", re.I)
+GTA6_AD_RE = re.compile(r"çekiliş|indirim kodu|satın al|sipariş ver|sponsor|reklam|#işbirliği|iş birliği|kampanya|link(?:i)? (?:bio|profil)", re.I)
+
+
+def is_gta6_story(story: Story) -> bool:
+    if not (story.source or "").startswith(SOCIAL_PREFIXES):
+        return False
+    text = _text_of(story)
+    return bool(GTA6_RE.search(text)) and not GTA6_AD_RE.search(text)
+
+
 def is_animal_video(story: Story) -> bool:
     """Hayvanli video (2026-12-21 kullanici): yalniz videosu olan haberler."""
     if not story.video_url:
@@ -3444,6 +3456,30 @@ def main_once(args: argparse.Namespace) -> int:
                         save_quake(state_path, chosen)
                     return 0
         novel = [story for story in novel if story not in depremler]
+    # User (2026-12-23): GTA 6 at once; martyr, attack, explosion, earthquake and collapse news above come first
+    if os.getenv("GTA6_IMMEDIATE", "true").lower() == "true":
+        gta = [story for story in novel if is_gta6_story(story) and (story.video_url or story.image_url)]
+        os.environ.setdefault("GTA6_MIN_INTERVAL_MINUTES", "195")
+        if gta and too_soon(last_instant_post(state_path), "GTA6_MIN_INTERVAL_MINUTES"):
+            log(f"{len(gta)} GTA 6 stories wait: last at-once post under 3h15m ago")
+            gta = []
+        gta.sort(key=lambda item: (bool(item.video_url), item.published), reverse=True)
+        gta = [story for story in gta[:4] if checker_says(story, "genel") != "evet"]  # "evet" = misleading
+        if gta:
+            try:
+                recipients = excluded_recipients(session, h)
+            except Exception as exc:
+                log(f"could not build the recipient list; skipping GTA 6 news this poll ({type(exc).__name__})")
+                recipients = []
+            if recipients is None or recipients:
+                for chosen in gta[:3]:
+                    if not still_unposted(chosen, session, h) or not claim_story(chosen):
+                        continue
+                    if post_story(chosen, session, h, recipients, allow_text=True, allow_card=True):
+                        log(f"posted GTA 6 news at once; source={chosen.source}")
+                        save_posted_url(state_path, chosen.link)
+                        save_story_record(state_path, chosen, True)
+                        return 0
     # Rule book (GOREV-Haber-Merkezi.md) is the bot's main task:
     # - video stories always first; then breaking RSS, then other RSS
     # - funny/viral/reaction stories and very important breaking news go out at once (score >= INSTANT_MIN_SCORE),

@@ -554,6 +554,10 @@ def note_status_seen(headline: str, stamp: float) -> None:
     elif _collapse_title(headline) or quake_magnitude(Story(title=headline, link="", source="", published=None, summary="",
                                                             video_url=None, score=0)) >= DEPREM_HEMEN_MIN_MAG:
         kind = "disaster"
+    elif is_school_attack_now(Story(title=headline, link="", source="", published=None, summary="", video_url=None, score=0)):
+        kind = "school"
+    elif is_explosion_now(Story(title=headline, link="", source="", published=None, summary="", video_url=None, score=0)):
+        kind = "blast"
     if kind:
         STATUS_SEEN[kind] = max(STATUS_SEEN.get(kind, 0.0), stamp)
 
@@ -1770,6 +1774,8 @@ def save_story_record(path: str, story: Story, instant: bool = False) -> None:
                                           "breaking": bool(instant),
                                           "funny": instant == "funny",
                                           "martyr": is_martyr_news(story),
+                                          "school": is_school_attack_now(story),
+                                          "blast": is_explosion_now(story),
                                           "disaster": is_disaster_now(story),
                                           # Which of the user's three timers this post counts for
                                           "kind": story_kind(story)}
@@ -1804,11 +1810,11 @@ def last_instant_post(path: str) -> float | None:
     return max(stamps) if stamps else None
 
 
-def last_martyr_post(path: str) -> float | None:
-    """Newest martyr news post from this bot's records or the shared Status history."""
-    stamps = [STATUS_SEEN["martyr"]] if "martyr" in STATUS_SEEN else []
+def last_martyr_post(path: str, field: str = "martyr") -> float | None:
+    """Newest martyr (or school attack) news post from this bot's records or the shared Status history."""
+    stamps = [STATUS_SEEN[field]] if field in STATUS_SEEN else []
     for record in _read_state(path).values():
-        if not record.get("martyr"):
+        if not record.get(field):
             continue
         try:
             stamps.append(dt.datetime.fromisoformat(record["posted_at"]).timestamp())
@@ -2820,6 +2826,28 @@ SCHOOL_RE = re.compile(r"\b(okul|okulda|okulun|okula|lise|lisede|ortaokul|ilkoku
                        r"müdür\s+yardımcısı|okul\s+müdürü)", re.I)
 
 
+# 2026-12-23 kullanici: "tum patlamalari da aniden paylas" (bomba, tup, dogalgaz, maden, fabrika ...). Mecazi "patlama" ve olay sonrasi haberler degil.
+_BLAST_RE = re.compile(
+    r"\bpatlama(?:da|nın|ya|sı|sında|sının|lar|larda|dan|yla)?\b|\b(?:infilak|bombalı|canlı\s+bomba|el\s+bombası)|\bbomba\s+(?:patla|yüklü|düzenek|saldırı)|"
+    r"\b(?:tüp|tüpü|bomba|bombası|gaz|doğalgaz|kazan|kazanı|kombi|mayın|mühimmat|dinamit|havai\s+fişek|tank|tanker|tankı|trafo|batarya|bataryası|akü|patlayıcı|"
+    r"düzenek|jeneratör|depo|deposu|fabrika|maden)\w*\s+(?:\w+\s+)?patla(?:dı|yınca|yan|ması|masıyla)\w*", re.I)
+_BLAST_NOT_RE = re.compile(
+    r"\b(?:fiyat|satış|talep|nüfus|kahkaha|gol|kredi|enflasyon|piyasa|borsa|ilgi|öfke|sevinç|rekor|turizm|ihracat|yatırım|teknoloji|yapay\s+zek[aâ]|güneş|yıldız|"
+    r"süpernova|gama|ışın|duygu|trafik|siparişi?|başvuru|vaka|grip|salgın|sivilce|lastik|lastiği|tatil|rezervasyon|kira|konut|bilet|izlenme|takipçi)\w*\s+(?:\w+\s+)?(?:patlama|patladı)|"
+    r"\b(?:skandal|olay|bomba)\s+(?:transfer|iddia|açıklama|itiraf|haber|gibi)|\bbomba\s+patlat|\b(?:film|dizi|oyun|tatbikat|kontrollü\s+(?:olarak\s+)?patla)\w*", re.I)
+_BLAST_AFTER_RE = re.compile(
+    r"\b(?:yıl\s*dönüm|anma|anıldı|dava|duruşma|mahkeme|iddianame|ceza|tutuklan|ifadesi|rapor|önlem|tedbir|yıllar\s+önce|toprağa|cenaze|taziye|"
+    r"yeniden\s+gündem|kınadı|taburcu|bilirkişi)", re.I)
+
+
+def is_explosion_now(story: "Story") -> bool:
+    """A fresh real explosion anywhere (bomb, gas, mine, factory ...): posted at once."""
+    text = unicodedata.normalize("NFC", f"{story.title} {story.summary}")
+    if not is_turkish(story) or _BLAST_AFTER_RE.search(story.title) or _BLAST_NOT_RE.search(text) or _tells_past_year(text):
+        return False
+    return bool(_BLAST_RE.search(story.title) or (_BLAST_RE.search(text) and re.search(r"patla|bomba|infilak", story.title, re.I)))
+
+
 def is_attack_news(story: "Story") -> bool:
     """A fresh physical attack (armed, knife, terror, school ...) reported in Turkish."""
     text = unicodedata.normalize("NFC", f"{story.title} {story.summary}")
@@ -2829,6 +2857,34 @@ def is_attack_news(story: "Story") -> bool:
 def is_school_attack(story: "Story") -> bool:
     text = unicodedata.normalize("NFC", f"{story.title} {story.summary}")
     return is_attack_news(story) and bool(SCHOOL_RE.search(text))
+
+
+# 2026-12-23 kullanici: "Okul saldirilari da olursa hemen paylas". Olay okulda ya da ogretmen/ogrenciye yonelik olmali; yer adi
+# ("Şehit ... Okulu Caddesi"), savas haberi ve olay sonrasi haberler (onlem, protesto, tutuklama) hemen paylasilmaz.
+_SCHOOL_PLACE_RE = re.compile(
+    r"\b(?:(?:ana|ilk|orta)?okul|lise|kreş|kampüs|üniversite|fakülte|yurt|yurd)(?:u|un|unda|una|undaki|unun|da|daki|a|ta|taki|si|sin|sinde|sine|sindeki|sinin|de|deki|ye|"
+    r"nda|nın|ün|ünde|üne|ündeki|te|teki|e|ı|ında|ına|larında|lerinde)?\b|\bsınıf(?:ta|ında|ındaki)\b|\bokul\s+(?:müdür|bahçe|çıkış|önü|kantin|servis)|"
+    r"\böğretmen(?:e|i|ine|ini|in|inin|ler[ei])?\b|\bokul\s+saldırı", re.I)
+_SCHOOL_HIT_RE = re.compile(
+    r"\b(?:silahlı\s+saldır|bıçaklı\s+saldır|baltalı|satırlı|pompalı|ateş\s+aç|bıçakla|kurşun|tüfekle|silahla|rehine|katliam|okul\s+saldırı|"
+    r"saldırıya\s+uğra|saldırdı|saldırı\s+düzenle|vuruldu|vurularak|vurdu|öldürüldü|bomba|molotof)|\bsaldırı\b", re.I)
+_SCHOOL_AFTER_RE = re.compile(
+    r"\b(?:önlem|tedbir|genelge|protesto|eylem|iş\s+bırak|tutuklan|ifadesi|iddianame|dava|duruşma|ceza|tatbikat|eğitimi|seminer|kınadı|kınama|"
+    r"taziye|toprağa|cenaze|anıldı|anma|yıl\s*dönüm|rapor|istatistik|araştırma|deprem|köpek|arı\s+saldırı|maç)", re.I)
+_SCHOOL_WAR_RE = re.compile(r"\b(?:gazze|filistin|batı\s+şeria|israil|lübnan|ukrayna|rusya|rus|sudan|yemen|suriye|hava\s+saldırı|bombardıman|füze|iha\b|dron)", re.I)
+_SCHOOL_STREET_RE = re.compile(r"\b(?:okul|okulu|lise|lisesi|öğretmen|öğretmenler|üniversite)\s+(?:sokak|sokağ|cadde|mahalle|bulvar|mezun)\w*", re.I)
+
+
+def is_school_attack_now(story: "Story") -> bool:
+    """A fresh armed/knife/violent attack at a school or on a teacher: posted at once."""
+    text = _SCHOOL_STREET_RE.sub(" ", unicodedata.normalize("NFC", f"{story.title} {story.summary}"))
+    text = _MARTYR_PLACE_RE.sub(lambda m: " okulunda " if re.search(r"(?i)(okul|lise)\w*$", m.group(0)) else " ", text)
+    if not is_turkish(story) or _SCHOOL_AFTER_RE.search(story.title) or _SCHOOL_WAR_RE.search(text) or _tells_past_year(text):
+        return False
+    if ATTACK_SKIP_RE.search(text):
+        return False
+    # Okul ve saldiri ayni cumlede gecmeli
+    return any(_SCHOOL_PLACE_RE.search(part) and _SCHOOL_HIT_RE.search(part) for part in re.split(r"(?<=[.!?])\s+|\n", text))
 
 
 def is_explosion_news(story: "Story") -> bool:
@@ -3130,6 +3186,22 @@ def main_once(args: argparse.Namespace) -> int:
     if martyrs and too_soon(last_martyr_post(state_path), "MARTYR_MIN_INTERVAL_MINUTES"):
         log(f"{len(martyrs)} martyr stories wait: last martyr post under 3h15m ago")
         martyrs = []
+    # User (2026-12-23): school attacks go out at once; two of them stay 3h15m apart
+    if os.getenv("SCHOOL_ATTACK_IMMEDIATE", "true").lower() == "true":
+        okul = [story for story in novel if story not in martyrs and is_school_attack_now(story)]
+        os.environ.setdefault("SCHOOL_MIN_INTERVAL_MINUTES", "195")
+        if okul and too_soon(last_martyr_post(state_path, "school"), "SCHOOL_MIN_INTERVAL_MINUTES"):
+            log(f"{len(okul)} school attack stories wait: last one under 3h15m ago")
+            okul = []
+        martyrs += okul
+    # User (2026-12-23): every explosion goes out at once again; two of them stay 3h15m apart
+    if os.getenv("BLAST_IMMEDIATE", "true").lower() == "true":
+        patlama = [story for story in novel if story not in martyrs and is_explosion_now(story)]
+        os.environ.setdefault("BLAST_MIN_INTERVAL_MINUTES", "195")
+        if patlama and too_soon(last_martyr_post(state_path, "blast"), "BLAST_MIN_INTERVAL_MINUTES"):
+            log(f"{len(patlama)} explosion stories wait: last one under 3h15m ago")
+            patlama = []
+        martyrs += patlama
     if os.getenv("EXPLOSION_IMMEDIATE", "false").lower() == "true":
         martyrs += [story for story in novel if story not in martyrs and is_explosion_news(story)]
     if os.getenv("ATTACK_IMMEDIATE", "false").lower() == "true":  # user 2026-12-13: attacks, school attacks first

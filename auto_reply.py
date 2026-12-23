@@ -169,6 +169,11 @@ def system_prompt(name=None):
         if kadin_mi(name):
             hitap += (f"KESIN BILGI: {_on_ad(name)} bir KADIN. Ona asla 'Bey', 'Bay', 'Beyefendi' ya da 'Abi' deme; "
                       f"unvan gerekirse '{_on_ad(name)} Hanım' de. ")
+        elif name.get("gender"):
+            kadin = name["gender"] == "kadin"
+            hitap += (f"IPUCU: profil resminde bir {'kadın' if kadin else 'erkek'} görünüyor. Bunu yalnız ad iki cinste de kullanılıyorsa "
+                      f"ya da addan emin değilsen kullan ve '{'Hanımefendi' if kadin else 'Beyefendi'}' de; ad açıkça belliyse ad esastır. "
+                      "Kişi adı değilse (şirket, mağaza, grup) yine sadece 'Merhaba' de. Profil resminden kişiye hiç söz etme. ")
     elif name and CFG.get("use_names", True) and name.get("gender"):
         hitap = ("Karşı tarafın adı bilinmiyor; profil resminde " + ("bir erkek" if name["gender"] == "erkek" else "bir kadın")
                  + " görünüyor. Selamlarken " + ("'Merhaba Beyefendi'" if name["gender"] == "erkek" else "'Merhaba Hanımefendi'")
@@ -678,6 +683,21 @@ KADIN_ADLARI = {"güler", "ebru", "ayşe", "fatma", "emine", "hatice", "zeynep",
                 "tuğba", "kübra", "büşra", "esra", "merve", "seda", "sevda", "sibel", "sevgi", "songül", "gülay", "gülsüm", "gülşen",
                 "gülten", "nurcan", "nuray", "nurten", "aysel", "ayten", "aynur", "filiz", "leyla", "melek", "özlem", "pınar",
                 "selma", "sevim", "serpil", "şerife", "tülay", "yasemin", "yeliz", "zeliha", "dilek", "fadime", "hülya", "hanife"}
+
+
+ERKEK_ADLARI = {"ali", "mehmet", "ahmet", "mustafa", "hüseyin", "hasan", "ibrahim", "ismail", "osman", "yusuf", "murat", "ömer",
+                "ramazan", "halil", "süleyman", "abdullah", "mahmut", "recep", "salih", "fatih", "kadir", "emre", "hakan", "adem",
+                "kemal", "orhan", "burak", "serkan", "gökhan", "yaşar", "yunus", "metin", "bayram", "cemal", "erkan", "erdal", "volkan",
+                "tuncay", "selim", "serdar", "uğur", "onur", "bilal", "veli", "cengiz", "güven", "olcay", "levent", "mesut", "sinan"}
+YAKIN_SOZ = {"annem", "babam", "anne", "baba", "eşim", "aşkım", "hayatım", "sevgilim", "ablam", "abim", "kardeşim", "oğlum", "kızım",
+             "dedem", "ninem", "anneanne", "babaanne", "teyzem", "halam", "amcam", "dayım", "yeğenim", "abla", "abi", "teyze", "amca",
+             "hala", "dayı", "yenge", "yengem", "hanım", "bey"}
+
+
+def ad_belirsiz(n):
+    """Addan cinsiyet belli degilse True: o zaman profil resmine bakilir (kullanici 2026-12-23: "gerekirse resmine baksin")."""
+    w = [_kucuk(x).strip(".,") for x in (n or "").split()]
+    return bool(w) and _kucuk(_on_ad(n)) not in (KADIN_ADLARI | ERKEK_ADLARI) and not any(x in YAKIN_SOZ for x in w)
 
 
 def _kucuk(t):
@@ -1312,6 +1332,10 @@ def contact_name(chat):
         else:
             g = photo_gender(phone)
             info = {"gender": g, "source": "resim"} if g else None
+        if info and info.get("name") and ad_belirsiz(info["name"]):
+            g = photo_gender(phone)
+            if g:
+                info["gender"] = g
     except Exception:
         pass
     NAME_CACHE[phone] = (time.time(), info)

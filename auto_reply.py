@@ -57,15 +57,15 @@ def _claw_onek(p):
 
 # 2026-12-21 kullanici: "adlarini kaldir, kimin oldugu onemli degil; anlamam icin ufak bir ayrinti yap" ->
 # Hermes: "<simge> metin", Claw: "<simge>· metin" (simgeden hemen sonra kucuk nokta). Eski 'Claw:' adli mesajlar da Claw.
-# 2026-12-23 kullanici: rastgele simge bitti; Hermes yalniz "🤖 ", Claw "🤖• ". Eski ince nokta da Claw sayilir.
-CLAW_ISARET = "\u2022"
-ESKI_CLAW_ISARET = "\u00b7"
+# 2026-12-23 kullanici: rastgele simge bitti; Hermes yalniz "🤖 ", Claw "🤖· " (kucuk nokta).
+CLAW_ISARET = "\u00b7"
+ESKI_CLAW_ISARET = "\u2022"   # yarim saat kullanildi
 BOT_SIMGE = "🤖"
 
 
 def _claw_mesaj(b):
     b = (b or "").strip()
-    return "Claw:" in b[:15] or b.startswith(BOT_SIMGE + CLAW_ISARET) or ESKI_CLAW_ISARET in b[:4]
+    return "Claw:" in b[:15] or b.startswith(BOT_SIMGE + ESKI_CLAW_ISARET) or CLAW_ISARET in b[:4]
 
 
 def _rastgele(p):

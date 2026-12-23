@@ -2786,7 +2786,7 @@ _MARTYR_PLACE_RE = re.compile(
     # "Şehit Polis Ali Kaya'nın adı verilen köprü", "... adını taşıyan okul"
     r"|(?:" + _NAME_WORD + r"\s+){1,8}?(?:ad|ism)[ıi]\w*\s+(?:veril|taşı)\w*"
     # tamami kucuk harfle yazilmis adres
-    r"|(?:(?!oldu|düştü|edildi|verdik|olan|sayısı)[a-zçğıöşü]+\s+){1,5}?(?:sokak|sokağ|cadde|bulvar|mahallesi|köprüsü|okulu|ilkokulu|ortaokulu|lisesi|camii|camisi|parkı|bahçesi)\w*)")
+    r"|(?:(?!oldu|düştü|edildi|verdik|olan|sayısı)[a-zçğıöşü]+\s+){1,5}?(?:sokak|sokağ|cadde|bulvar|mahallesi|köprüsü|okulu|ilkokulu|ortaokulu|lisesi|camii|camisi|parkı|bahçesi|karakolu|merkezi)\w*)")
 
 
 def is_martyr_news(story: "Story") -> bool:

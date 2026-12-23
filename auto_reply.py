@@ -142,6 +142,13 @@ def llm_settings():
     return (p[0], p[1], p[2][0][0]) if p else (None, "", None)
 
 
+# 2026-12-23 kullanici: kardesi evdeki kartin fotografini yolladi, bot "guc kaynagi" dedi. Yalniz rehberdekilere soylenir.
+EV_CIHAZI = ("EVDEKİ CİHAZ: Olcay'ın evinde avuç içi kadar, siyah metal kutulu bir mini bilgisayar var (Asus Tinker Board 2S); yanında siyah "
+             "adaptör, takılı internet kablosu bulunur, ekranı ve klavyesi yoktur. Kişi böyle bir kutunun fotoğrafını yollayıp ne olduğunu "
+             "sorarsa: bunun Olcay'ın mini bilgisayarı olduğunu, WhatsApp otomatik cevaplarını ve evdeki reklam engellemeyi çalıştırdığını, "
+             "hep açık kalması gerektiğini, fişini ve kablolarını çekmemesini söyle. Sorulmadıkça bu cihazdan söz etme, başka teknik ayrıntı verme. ")
+
+
 def system_prompt(name=None):
     owner = CFG.get("owner") or "Olcay"
     n = tr_now()
@@ -201,6 +208,7 @@ def system_prompt(name=None):
         f"{o} adına söz verme; randevu, buluşma, para, borç, şifre, kod, adres, konum veya kişisel bilgi konusunda "
         f"karar verme ve bilgi verme, bunlar için '{o} görünce dönüş yapacak' de. "
         f"Soruyu cevapladıktan sonra gerekiyorsa {og} da mesajı göreceğini kısaca ekle. "
+        + (EV_CIHAZI if saved else "") +
         "Tıbbi, hukuki veya mali konularda genel bilgi ver ama uzmana danışmalarını öner. "
         "Mesaj acil görünüyorsa aramalarını öner. "
         + ("" if saved else
@@ -695,7 +703,7 @@ ERKEK_ADLARI = {"ali", "mehmet", "ahmet", "mustafa", "hüseyin", "hasan", "ibrah
                 "tuncay", "selim", "serdar", "uğur", "onur", "bilal", "veli", "cengiz", "güven", "levent", "mesut", "sinan"}
 IKI_CINS = {"deniz", "derya", "umut", "evren", "özgür", "ilkay", "olcay", "tuna", "yağmur", "güneş", "ekin", "toprak", "kıvanç", "devrim",
             "eren", "nur", "suat", "servet", "ismet", "hikmet", "cihan", "gökçe", "doğa", "ege",
-            "ufuk", "yücel", "muzaffer", "nusret", "çağlar", "sezer", "ayhan", "günay"}
+            "ufuk", "yücel", "muzaffer", "nusret", "çağlar", "sezer", "ayhan", "günay", "özay"}
 YAKIN_SOZ = {"annem", "babam", "anne", "baba", "eşim", "aşkım", "hayatım", "sevgilim", "ablam", "abim", "kardeşim", "oğlum", "kızım",
              "dedem", "ninem", "anneanne", "babaanne", "teyzem", "halam", "amcam", "dayım", "yeğenim", "abla", "abi", "teyze", "amca",
              "hala", "dayı", "yenge", "yengem", "hanım", "bey"}
@@ -863,8 +871,22 @@ def _sadece_emoji(t):
     return bool((t or "").strip()) and not any(c.isalnum() for c in t)
 
 
+_ETIKET_RE = _re.compile(r"\[\s*(?:hareketli |sesli )?(?:çıkartma|cikartma|sticker|fotoğraf|fotograf|resim|video|gif|sesli mesaj|mesaj|belge|medya)\b[^\]\n]*\]?", _re.I)
+
+
+def etiket_temizle(t):
+    """2026-12-23 kullanici: Hermes cevap diye '[hareketli çıkartma]' yazdi. Bu etiketler yalniz modele anlatmak icindir,
+    kisiye gitmez; geriye soz kalmazsa kisa bir emoji gonderilir."""
+    if not t or not _ETIKET_RE.search(t):
+        return t
+    kalan = _re.sub(r"[ \t]{2,}", " ", _ETIKET_RE.sub("", t)).strip()
+    if _re.search(r"\w", kalan):
+        return kalan
+    return bot_prefix() + random.choice(["😂😂", "😄", "😅😂", "🤣", "😁"])
+
+
 def reply_text(history, name=None):
-    return hitap_duzelt(_reply_text(history, name), name)
+    return hitap_duzelt(etiket_temizle(_reply_text(history, name)), name)
 
 
 def _reply_text(history, name=None):
@@ -957,7 +979,8 @@ def _resim_anlat(data, mime, ne):
     uri = f"data:{mime};base64," + base64.b64encode(data).decode()
     out = llm_call([{"role": "user", "content": [
         {"type": "text", "text": f"Bu bir WhatsApp {ne} gorseli. Turkce, en fazla 2 kisa cumleyle ne gorundugunu anlat "
-                                 "(kisiler ne yapiyor, komik/duygusal mi, ekranda yazi varsa ne yaziyor). Gorseldekiler gonderen kisi degildir; "
+                                 "(kisiler ne yapiyor, komik/duygusal mi, ekranda yazi varsa ne yaziyor). Resimde bir cihaz varsa bicimini, rengini ve takili "
+                                 "kablolari da yaz; internet kablosu ve adaptor takili avuc ici kadar siyah kutu icin 'mini bilgisayara benziyor' de. Gorseldekiler gonderen kisi degildir; "
                                  "'Gonderilen cikartmada/resimde ...' diye anlat. Gormediysen "
                                  "ya da resim yoksa sadece BELIRSIZ yaz."},
         {"type": "image_url", "image_url": {"url": uri}}]}], 300, 0.2) or ""

@@ -640,6 +640,7 @@ def ai_reply(history, name=None):
                                  "alış/satışı biraz farklı olabilir): " + "; ".join(rates) + ".")
             sys_text += (" ÖNEMLİ: Kur, fiyat, skor, sayı gibi rakamları SADECE yukarıdaki sonuçlarda/kurlarda açıkça "
                          "yazıyorsa söyle; yazmıyorsa kesinlikle rakam uydurma, 'kesin rakamı bulamadım' de.")
+    sys_text += " " + samimi_kural(name) + sohbet_kurali(history)
     msgs = [{"role": "system", "content": sys_text}]
     for who, text in history[-12:]:
         if text:
@@ -849,7 +850,9 @@ def agent_reply(history, name=None, n=""):
         "Durumdaki soz OLCAY'in kendi sozudur (or. 'calisiyoruz', 'yoldayiz'): onu kisiye mal etme, kisiye 'dikkatli ol', "
         "'kolay gelsin' deme; durumu paylasan sensin (Olcay). Kisi sadece kalp/emoji ya da kisa begeni gonderdiyse "
         "kisaca tesekkur et (or. 'Sağ ol kardeşim'). "
-        "Onceki konulari (eski haber, eski link) bu cevaba katma.") + link_info(history)
+        "Onceki konulari (eski haber, eski link) bu cevaba katma. ") + link_info(history) + (
+        " EN ONEMLI KURAL (yukaridaki selam, unvan, 'siz' ve asistan kurallarindan once gelir): " + samimi_kural(name) + sohbet_kurali(history)
+        if sohbet_kurali(history) or samimi_kural(name) else "")
     msgs = [{"role": "system", "content": sys_text}]
     for who, text in history[-12:]:
         if text:
@@ -932,6 +935,38 @@ def etiket_temizle(t):
     return bot_prefix() + random.choice(["😂😂", "😄", "😅😂", "🤣", "😁"])
 
 
+_SEN_RE = _re.compile(r"\b(?:sen|seni|sana|senin|seninle|senle|senden|sende)\b|\w(?:yorsun|yosun|yon|sana|mışsın|mişsin|muşsun|müşsün)\b", _re.I)
+_SIZ_RE = _re.compile(r"\b(?:siz|sizi|size|sizin|sizinle|sizden|sizde)\b|\w(?:sunuz|siniz|sınız|sünüz)\b", _re.I)
+_SELAM_RE = _re.compile(r"^\s*(?:merhabalar|merhaba|selamlar|selam|günaydın|iyi (?:günler|akşamlar|geceler))\b", _re.I)
+
+
+def sohbet_kurali(history):
+    """2026-12-24 kullanici: "zaten oncesinden mesajlasmissin, yeni mesaj goruyormus gibi merhaba Emine hanim demis"."""
+    if not getattr(history, "suruyor", False):
+        return ""
+    son = [_re.sub(r"\[[^\]]*\]", " ", x or "") for _, x in history[-10:]]
+    sen = sum(len(_SEN_RE.findall(x)) for x in son) > sum(len(_SIZ_RE.findall(x)) for x in son)
+    return ("SOHBET SÜRÜYOR: az önce de yazıştınız, bu yeni bir sohbet DEĞİL. 'Merhaba', 'Selam' deme; adını ve ünvanını (Hanım, Bey, Hanımefendi) yazma. "
+            + ("Bu sohbette SEN diye konuşuluyor: 'siz' deme, 'sen' de. " if sen else "")
+            + "Yalnız son mesaja, en çok 2 kısa cümleyle, samimi karşılık ver (açıklama isteyen soru sorulduysa gerektiği kadar yaz). Eski konuları (altın, "
+            "başka kişiler, eski şakalar) açma, onun sözünü tekrar edip açıklama. Kişi sormadıkça 'Olcay müsait değil', 'görünce döner', "
+            "'görünce güler' gibi Olcay'dan başkası gibi söz etme. ")
+
+
+def selam_sil(t, history, name=None):
+    """Sohbet surerken cevabin basindaki 'Merhaba Emine Hanim,' silinir; kisi kendisi selam verdiyse dokunulmaz."""
+    son = _re.sub(r"\[[^\]]*\]", " ", next((x for w, x in reversed(history) if w == "them"), "") or "")
+    if not t or not getattr(history, "suruyor", False) or _re.search(r"\b(?:merhaba|selam|sa|slm|mrb|günaydın|iyi (?:günler|akşamlar|geceler))", son, _re.I):
+        return t
+    onek = _re.match(r"[\W_]*", t).group()
+    g = t[len(onek):]
+    ad = _re.escape(_on_ad(name)) if name and _on_ad(name) else r"(?!)"
+    y = _re.sub(_SELAM_RE.pattern + r"(?:\s+" + ad + r")?(?:\s+(?:hanımefendi|hanım|beyefendi|bey|canım|kardeşim|abi|abla))?\s*[,.!:;)]*\s*", "", g, count=1, flags=_re.I)
+    if y == g or not _re.search(r"\w", y):
+        return t
+    return onek + ("İ" if y[0] == "i" else y[0].upper()) + y[1:]
+
+
 _TR_DENETIM = (
     "Sen Türkçesi çok iyi bir düzeltmensin. Sana bir WhatsApp sohbetinin son sözleri ve BEN'in göndermek üzere olduğu TASLAK verilir. "
     "Taslağı cümle cümle oku. Yanlış ek ya da çekim ('olayım mıyım' gibi), uydurma söz veya karşı tarafın son sözüne göre anlam "
@@ -953,7 +988,10 @@ def turkce_denetle(t, history):
     if len(kel) < 3 or len(g) > 900 or t == (CFG.get("text") or DEFAULT_TEXT):
         return t
     son = "\n".join(("KARŞI TARAF: " if w == "them" else "BEN: ") + (x or "")[:300] for w, x in history[-5:] if x)
-    msgs = [{"role": "system", "content": _TR_DENETIM}, {"role": "user", "content": f"SOHBET:\n{son}\n\nTASLAK: {g}"}]
+    kural = sohbet_kurali(history)
+    if kural:
+        kural = " AYRICA taslak şu kurala da uymalı; uymayan cümleyi düzelt ya da at, ama sorulan sorunun cevabını atma: " + kural
+    msgs = [{"role": "system", "content": _TR_DENETIM + kural}, {"role": "user", "content": f"SOHBET:\n{son}\n\nTASLAK: {g}"}]
     t0 = time.time()
     zincir = {it[2]: it for it in reversed(model_chain())}
     for m in TR_DENETIM_MODELLER:
@@ -965,7 +1003,8 @@ def turkce_denetle(t, history):
             continue
         y = _re.sub(r"^\s*(TASLAK|BEN)\s*:\s*", "", y).strip()
         rakam = lambda x: sorted(_re.findall(r"https?://\S+|\d+", x))
-        if (not y or len(y) > len(g) * 1.4 + 25 or len(y) < len(g) * 0.3 or rakam(y) != rakam(g) or hata_metni(y)
+        if (not y or len(y) > len(g) * 1.4 + 25 or len(y) < len(g) * (0.08 if kural else 0.3)
+                or (not set(rakam(y)) <= set(rakam(g)) if kural else rakam(y) != rakam(g)) or hata_metni(y)
                 or bozuk_metin(y) or _ingilizce(y) or "KARŞI TARAF" in y or "TASLAK" in y):
             return t
         if y != g:
@@ -975,7 +1014,7 @@ def turkce_denetle(t, history):
 
 
 def reply_text(history, name=None):
-    return abi_sil(hitap_duzelt(turkce_denetle(etiket_temizle(_reply_text(history, name)), history), name), name)
+    return abi_sil(hitap_duzelt(selam_sil(turkce_denetle(etiket_temizle(_reply_text(history, name)), history), history, name), name), name)
 
 
 def _reply_text(history, name=None):
@@ -1113,8 +1152,14 @@ def medya_aciklama(m, etiket):
 MEDYA_ETIKETLERI = ("[çıkartma]", "[hareketli çıkartma]", "[sesli mesaj]", "[fotoğraf]", "[video]", "[belge]", "[medya]", "[medya veya sesli mesaj]")
 
 
+class Gecmis(list):
+    """(kim, yazi) listesi; suruyor = son 6 saatte bizden de mesaj gitmis, yani yeni bir sohbet degil."""
+    suruyor = False
+
+
 def history_of(msgs):
-    out = []
+    out = Gecmis()
+    out.suruyor = any(m.get("fromMe") and time.time() - float(m.get("timestamp") or 0) < 6 * 3600 for m in msgs)
     for m in sorted(msgs, key=lambda m: float(m.get("timestamp") or 0)):
         govde = (m.get("body") or "").strip()
         text = govde or (medya_etiketi(m) if m.get("hasMedia") else "")
@@ -1511,8 +1556,46 @@ def contact_name(chat):
     if not info:
         return info
     phone = lid_to_phone(chat) if chat.endswith("@lid") else _user(chat)
-    n = kisi_notlari(phone) if info.get("source") == "rehber" else []
+    if info.get("source") != "rehber":
+        return info
+    n = kisi_notlari(phone)
+    info = {**info, "samimi": samimiyet(chat, phone, yakin_mi(info.get("name")) or any("Aileden biri" in str(x) for x in n))}
     return {**info, "not": n} if n else info
+
+
+SAMIMI = {}
+
+
+def samimiyet(chat, phone, yakin=False):
+    """2026-12-24 kullanici: "Samimiyet kursun insanlarla, tanidigi insanlarla zamanla, insan gibi olsunlar".
+    Son 200 mesaja bakar: kac gun yazisilmis, kisi kac mesaj yazmis, 'sen' mi 'siz' mi denmis. (duzey 0-2, sen) doner; 6 saat hatirlar."""
+    hit = SAMIMI.get(phone)
+    if hit and time.time() - hit[0] < 6 * 3600:
+        return hit[1]
+    L = [m for m in chat_messages(chat, 200) if m.get("body") or m.get("hasMedia")]
+    onun = [m for m in L if not m.get("fromMe")]
+    gun = {int((float(m.get("timestamp") or 0) + 10800) // 86400) for m in onun}
+    # botun kendi yazdiklari sayilmaz: 'siz' diyen eski bot cevaplari kisiyi resmi gostermesin
+    yazi = [m.get("body") or "" for m in L if not (m.get("fromMe") and is_bot_text(m.get("body") or ""))]
+    sen = sum(len(_SEN_RE.findall(x)) for x in yazi) > 1.5 * sum(len(_SIZ_RE.findall(x)) for x in yazi)
+    n = len(onun)
+    d = 2 if yakin or (n >= 60 and (len(gun) >= 5 or n >= 90)) else 1 if n >= 8 and len(gun) >= 2 else 0
+    s = (d, bool(yakin or (sen and d)))
+    if L:
+        SAMIMI[phone] = (time.time(), s)
+    return s
+
+
+def samimi_kural(name):
+    d, sen = (name.get("samimi") if isinstance(name, dict) else None) or (0, False)
+    if not d:
+        return ""
+    return ("SAMİMİYET: Bu kişiyle " + ("uzun zamandır sık sık yazışılıyor, yakın bir tanıdık. İçten, rahat ve sıcak yaz; şakasına şakayla karşılık ver, "
+            "derdi varsa önce onu anla. " if d == 2 else "ara ara yazışılıyor, tanıdık biri. Sıcak ve doğal yaz, hafif şaka yapabilirsin. ")
+            + ("Ona 'sen' de; 'Hanım', 'Bey', 'Hanımefendi', 'Beyefendi' kullanma, selamlarken yalnız ön adını yaz; notta aileden biri ya da büyüğü olduğu yazıyorsa 'abla', 'yenge', 'anne' gibi yakınlığına uygun seslen. " if sen else
+               "Aranızda 'siz' diye konuşuluyor, 'siz' demeyi sürdür ama soğuk ve resmi olma. ")
+            + "Bir insan nasıl yazarsa öyle yaz: kısa, günlük dille; ders verir gibi açıklama yapma, müşteri hizmetleri gibi konuşma. "
+            "Flört etme, 'canım', 'aşkım' gibi sözleri o kişi için kullanma, yapmacık övgü yazma, söz verme. ")
 
 
 def _contact_name(chat):

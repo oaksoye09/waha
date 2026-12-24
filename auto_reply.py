@@ -884,6 +884,20 @@ def agent_reply(history, name=None, n=""):
     return None
 
 
+def bozuk_metin(t):
+    """Kullanici 2026-12-24: Claw Trendyol'a yuzlerce kez 'sdk kullaniyorum' yazdi. Takilip tekrarlayan ya da rastgele harfli metin."""
+    t = _re.sub(r"https?://\S+", " ", t or "")
+    k = _re.findall(r"[^\W\d_]+", _kucuk(t))
+    if len(k) >= 30 and len(set(k)) / len(k) < 0.3:
+        return True
+    ikili = {}
+    for a, b in zip(k, k[1:]):
+        ikili[(a, b)] = ikili.get((a, b), 0) + 1
+    if ikili and max(ikili.values()) >= 6 and max(ikili.values()) * 2 > len(k) * 0.25:
+        return True
+    return len([x for x in k if _re.search(r"[bcçdfgğhjklmnpqrsştvwxyz]{6,}", x)]) >= 2
+
+
 def agent_chain(history, name=None):
     """2026-12-21 kullanici: "Claw mesaj atmaz oldu" -> ilk sirayi her cevapta rastgele sec (Hermes ya da Claw);
     o cevap veremezse digeri yazar. Ilk dolu cevap onekiyle doner."""
@@ -891,6 +905,9 @@ def agent_chain(history, name=None):
     random.shuffle(sira)
     for n, onek in sira:
         t = agent_reply(history, name, n)
+        if t and bozuk_metin(t):
+            log(f"ajan bozuk metin yazdi, atildi: {t[:80]!r}")
+            continue
         if t:
             return (bot_prefix() if n == "" else _rastgele(onek)) + t
     return None
@@ -1248,7 +1265,24 @@ def hata_metni(text):
     return bool(HATA_RE.search(text or "") or META_RE.search(text or ""))
 
 
+def sirket_robotu(msgs):
+    """Kullanici 2026-12-24 (Trendyol): sirketlerin otomatik sistemine (WhatsApp Business API, 'ent:wa') cevap yazilmaz; yoksa iki
+    robot birbirine yazip duruyor. Kucuk esnaf uygulamasi ('smb:wa') insandir, ona yazilir. Isaret yoksa: ayni uzun metni tekrar yollayan."""
+    gelen = sorted((m for m in msgs or [] if not m.get("fromMe")), key=lambda m: float(m.get("timestamp") or 0))
+    if not gelen:
+        return False
+    for m in gelen[-5:]:
+        v = (((m.get("_data") or {}).get("Info") or {}).get("VerifiedName") or {}).get("Details") or {}
+        if str(v.get("issuer") or "").startswith("ent:"):
+            return True
+    son = (gelen[-1].get("body") or "").strip()
+    return len(son) >= 60 and sum((m.get("body") or "").strip() == son for m in gelen[-6:]) >= 2
+
+
 def send_wa(chat, text):
+    if bozuk_metin(text):
+        log(f"bozuk metin engellendi, gonderilmedi: {text[:80]!r}")
+        return
     if hata_metni(text):
         log(f"hata/bakiye metni engellendi, gonderilmedi: {text[:80]!r}")
         return
@@ -1518,6 +1552,9 @@ def wa_event(ev):
 
     def send():
         msgs = chat_messages(reply_to)
+        if sirket_robotu(msgs):
+            log("sirketin otomatik mesaji; cevap yazilmaz")
+            return False
         # Program yeniden baslamis olsa bile: son 12 saatte bu sohbete sen yazdiysan cevap gitmez
         k = sahip_donus_bekle(msgs)
         if k is None:
@@ -1630,7 +1667,7 @@ def poll_once():
         if not (reply_wait() <= now - float(lm.get("timestamp") or 0) <= reply_wait() + 20 * 60):
             continue
         msgs = chat_messages(chat)
-        if sahip_donus_bekle(msgs) != 0 or baskasinin_sohbeti(msgs):
+        if sirket_robotu(msgs) or sahip_donus_bekle(msgs) != 0 or baskasinin_sohbeti(msgs):
             continue
         ck = lid_to_phone(chat) if chat.endswith("@lid") else _user(chat)
         if not IGNORE_CLAIM and not claim(f"v2:{ck or chat}:{last_incoming_id(msgs, lm.get('id'))}"):

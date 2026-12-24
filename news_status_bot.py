@@ -3072,6 +3072,47 @@ def is_school_attack_now(story: "Story") -> bool:
     return any(_SCHOOL_PLACE_RE.search(part) and _SCHOOL_HIT_RE.search(part) for part in re.split(r"(?<=[.!?])\s+|\n", text))
 
 
+# User (2026-12-24): "Adana'da silahli kursunlama vs haberleri gorursen paylas hemen" (shared 3h15m at-once timer).
+# No video needed. The event must be new and in Adana; trials, arrests, seized guns and people merely from Adana are not.
+_ADANA_RE = re.compile(r"\badana(?!l[ıiI]|spor|\s+demirspor)|\b(?:seyhan|yüreğir|sarıçam|çukurova|ceyhan|kozan|pozantı|karaisalı|tufanbeyli|saimbeyli)\b", re.I)
+_ADANA_PAGE_RE = re.compile(r"instagram\.com/[^/\s]*(?:adana|01\b|kiniktv)|x\.com/[^/\s]*adana|adana", re.I)
+_SHOOTING_RE = re.compile(
+    r"\bsilahlı\s+(?:saldır|kavga|çatışma|soygun|baskın|gasp)|\bsilah(?:la|lı)\b[^.!?\n]{0,60}\b(?:vur|yaral|öldür|saldır|ateş|tara|rehin)|\bsilahlar\s+(?:konuştu|çekildi)|"
+    r"\bkurşun(?:la(?:dı|ndı|nan|nma|yan|yıp|yarak|ma\b)|\s+(?:yağ|sık|isabet)|ların\s+hedefi|\s+yağmuru)|\bateş\s+(?:aç|et(?:ti|en|tiler))|\b(?:tabanca|pompalı|tüfek|kalaşnikof|av\s+tüfeği)\w*[^.!?\n]{0,60}"
+    r"\b(?:vur|yaral|öldür|saldır|ateş|tara)|\bvurul(?:du|an|arak|muş)|\bvurarak\s+öldür|\bçapraz\s+ateş", re.I)
+_SHOOTING_AFTER_RE = re.compile(
+    r"\b(?:dava|duruşma|mahkeme|iddianame|müebbet|hapis|yıl\s*dönüm|anma\b|anıldı|yıllar\s+önce|tatbikat|ele\s+geçir|cenaze|toprağa|"
+    r"taburcu|film|dizi\b|oyun\b|maç\b|gol\b)", re.I)
+
+
+# User (2026-12-24): "is yeri kursunlama, silahli saldiri, oldurme vs": killings in Adana with any weapon, and shops or
+# workplaces shot at anywhere in Turkey
+_KILLING_RE = re.compile(r"\bcinayet|\böldürül(?:dü|en|müş)|\böldürdü|\bkatle(?:tti|dildi|dilen)|\bcanice|\bbıçakla(?:narak|yarak|dı|ndı|nan)|\binfaz\s+ed", re.I)
+_WORKPLACE_RE = re.compile(
+    r"\b(?:iş\s*yeri|dükk[aâ]n|kuaför|berber|market|bakkal|kafe|kahvehane|kıraathane|restoran|lokanta|kebapçı|pastane|fırın|mağaza|galeri|"
+    r"ofis|eczane|kuyumcu|büfe|çay\s+ocağı|oto\s+yıkama|akaryakıt|benzin\s+istasyon|fabrika|atölye|tamirhane|emlakçı|düğün\s+salonu|gece\s+kulübü|otel)\w*", re.I)
+_ABROAD_RE = re.compile(r"\b(?:abd|amerika|almanya|fransa|ingiltere|hollanda|belçika|isveç|rusya|ukrayna|israil|gazze|suriye|irak|iran|"
+                        r"meksika|brezilya|hindistan|pakistan|yunanistan|avustralya|kanada|teksas|new\s+york|londra|paris|berlin)\w*", re.I)
+
+
+def is_workplace_shooting(story: "Story") -> bool:
+    title, text = (unicodedata.normalize("NFC", part).replace("İ", "i").replace("I", "ı") for part in (story.title, f"{story.title}\n{story.summary}"))
+    if not is_turkish(story) or _SHOOTING_AFTER_RE.search(title) or _tells_past_year(text) or _ABROAD_RE.search(text):
+        return False
+    return any(_WORKPLACE_RE.search(part) and _SHOOTING_RE.search(part) for part in re.split(r"(?<=[.!?])\s+|\n", text))
+
+
+def is_adana_shooting(story: "Story") -> bool:
+    title, text = (unicodedata.normalize("NFC", part).replace("İ", "i").replace("I", "ı") for part in (story.title, f"{story.title}\n{story.summary}"))
+    if not is_turkish(story) or _SHOOTING_AFTER_RE.search(title) or _tells_past_year(text) or not (_SHOOTING_RE.search(text) or _KILLING_RE.search(text)):
+        return False
+    if _ADANA_RE.search(text):
+        return True
+    # Adana pages often leave the city out; then no other province may be named
+    others = [name for name in TR_PROVINCES if name != "Adana" and re.search(r"\b" + name.replace("İ", "i").replace("I", "ı").lower() + r"(?:['’]|\b)", text.lower())]
+    return bool(_ADANA_PAGE_RE.search(f"{story.source} {story.link}")) and not others
+
+
 def is_explosion_news(story: "Story") -> bool:
     """A fresh real explosion reported in Turkish (figurative "fiyatlarda patlama" and old/court stories excluded)."""
     text = unicodedata.normalize("NFC", f"{story.title} {story.summary}")
@@ -3456,6 +3497,33 @@ def main_once(args: argparse.Namespace) -> int:
                         save_quake(state_path, chosen)
                     return 0
         novel = [story for story in novel if story not in depremler]
+    # User (2026-12-24): armed attacks in Adana at once, with or without a video
+    if os.getenv("ADANA_SHOOTING_IMMEDIATE", "true").lower() == "true":
+        adana = [story for story in novel if is_adana_shooting(story) or is_workplace_shooting(story)]
+        os.environ.setdefault("ADANA_MIN_INTERVAL_MINUTES", "195")
+        if adana and too_soon(last_instant_post(state_path), "ADANA_MIN_INTERVAL_MINUTES"):
+            log(f"{len(adana)} Adana/workplace shooting stories wait: last at-once post under 3h15m ago")
+            adana = []
+        adana.sort(key=lambda item: (bool(item.video_url), bool(item.image_url), item.published), reverse=True)
+        # only when the checker says yes; otherwise the story stays in the normal queue
+        adana = [story for story in adana[:4] if checker_says(story, "adana" if is_adana_shooting(story) else "isyeri") == "evet" and checker_says(story, "genel") != "evet"]
+        if adana:
+            try:
+                recipients = excluded_recipients(session, h)
+            except Exception as exc:
+                log(f"could not build the recipient list; skipping Adana news this poll ({type(exc).__name__})")
+                recipients = []
+            if recipients is None or recipients:
+                for chosen in adana:
+                    if not (chosen.video_url or chosen.image_url):
+                        chosen.image_url = page_image(chosen.link)
+                    if not still_unposted(chosen, session, h) or not claim_story(chosen):
+                        continue
+                    if post_story(chosen, session, h, recipients, allow_text=True, allow_card=True):
+                        log(f"posted Adana/workplace shooting news at once; source={chosen.source}")
+                        save_posted_url(state_path, chosen.link)
+                        save_story_record(state_path, chosen, True)
+                        return 0
     # User (2026-12-23): GTA 6 at once; martyr, attack, explosion, earthquake and collapse news above come first
     if os.getenv("GTA6_IMMEDIATE", "true").lower() == "true":
         # User (2026-12-24): "GTA 6 nin her haberini paylasma, sadece garip olanlarini paylas"; plain GTA 6 posts from

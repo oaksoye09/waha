@@ -991,6 +991,8 @@ def turkce_denetle(t, history, name=None):
     kural = sohbet_kurali(history)
     if kural:
         kural = " AYRICA taslak şu kurala da uymalı; uymayan cümleyi düzelt ya da at, ama sorulan sorunun cevabını atma: " + kural
+    if getattr(history, "ara", 0):
+        kural += " Uzun aradan sonra yazışılıyor: taslaktaki selamı, kişinin adını ve hal hatır sormayı SİLME."
     if getattr(history, "kime", "") == "olcay":      # 2026-12-25: denetim, "Olcay gorunce cevap verir" cumlesini yine Olcay'in agzina ceviriyordu
         kural += (" EN ONEMLI KURAL: taslağı yazan BEN, hesap sahibinin yapay zekâ asistanıdır; taslakta hesap sahibinden üçüncü kişi olarak söz edilmesi "
                   "('Olcay görünce cevap verir' gibi) DOĞRUDUR, birinci ağza çevirme. Asistan sözü kendi üstüne alıyorsa düzelt." + kime_kurali(history, name))
@@ -1174,6 +1176,20 @@ def kime_kurali(history, name=None):
     if eli:
         k += (" KIM YAZDI: Gecmisteki su sozleri " + ad + " KENDI ELIYLE yazdi, sen yazmadin: " + " | ".join('"' + x + '"' for x in eli)
               + ". Onlari sahiplenme, devam ettirme. ")
+    # 2026-12-25 kullanici: "Emine birkac gun sonra konusunca 'nbr Emine nasilsin' desinler, hafizadan bilsinler, samimiyet kursunlar, hep ciddi olmasinlar"
+    ara, tanidik = getattr(history, "ara", 0), (name.get("samimi") if isinstance(name, dict) else None) or (0, False)
+    rehber = isinstance(name, dict) and name.get("source") == "rehber" and bool(_on_ad(name))      # "Bunu herkese yapsinlar"
+    if ara and (tanidik[0] or rehber) and kime != "olcay" and not any(w == "me" for w, _ in history[-2:]):
+        k += (f" ARA VERILDI: Bu tanidikla yaklasik {max(1, round(ara))} gundur yazisilmiyordu, simdi o yazdi. Eski bir arkadas gibi karsila: "
+              + (f"on adiyla ve sicak bir hal hatirla basla ('Naber {_on_ad(name)}, nasılsın?' gibi, her seferinde baska sozle)" if tanidik[1] else
+                 "adiyla (yukaridaki unvan kuralina uyarak), sicak ve 'siz' diyerek hal hatir sor; kayit kisi degil de sirket/kurumsa bunu yapma")
+              + "; akrabaysa akrabalik sozuyle seslen. Onu tanidigini belli eden kucuk, neseli bir seye degin (hatirladiklarindan; ozel, uzucu ya da gizli bir seye DEGIL), "
+              "sonra yazdigina karsilik ver. Toplam 1-2 kisa cumle. ")
+    tep = getattr(history, "tepki", [])[-3:]
+    if tep:
+        k += (" TEPKI: Kisi su mesajlara simge birakti: " + " | ".join(f'{"senin" if w == "bot" else ad + " adli kisinin"} yazdigi "{x}" -> {e}' for w, x, e in tep)
+              + ". Simgenin anlamina gore (gulme = hosuna gitti/guldu, kalp = begendi, kizgin/uzgun = alindi) sonraki sozunun havasini ona uydur; "
+              "yeri gelirse kisaca degin ('guldurebildiysem ne mutlu' gibi), gelmezse hic anma. Eski tepkiyi yeni mesajmis gibi cevaplama. ")
     if kime == "olcay":
         k += (f" KIME SOYLENDI (hepsinden once gelir): Kisinin son sozu {ad} adli kisiye soylendi, SANA DEGIL. Ustune alinma; o sozun muhatabi senmissin gibi "
               "'geliyorum', 'cikiyorum', 'yaparim', 'ben ettim' deme, meydan okumaya ya da takilmaya kendi adina karsilik verme, soz verme. "
@@ -1189,6 +1205,11 @@ def kime_kurali(history, name=None):
 def history_of(msgs):
     out = Gecmis()
     out.kime, out.olcay, son_yazan = "", [], ""
+    out.tepki, tep = [], tepkiler()
+    z = sorted(float(m.get("timestamp") or 0) for m in msgs)
+    bosluk = [i for i in range(1, len(z)) if z[i] - z[i - 1] > 20 * 3600]
+    # son 20 dk icinde, uzun aradan sonra baslayan sohbet: kac gun ara verilmis
+    out.ara = round((z[bosluk[-1]] - z[bosluk[-1] - 1]) / 86400, 1) if bosluk and time.time() - z[bosluk[-1]] < 1200 else 0
     out.suruyor = any(m.get("fromMe") and time.time() - float(m.get("timestamp") or 0) < 6 * 3600 for m in msgs)
     for m in sorted(msgs, key=lambda m: float(m.get("timestamp") or 0)):
         govde = (m.get("body") or "").strip()
@@ -1235,6 +1256,11 @@ def history_of(msgs):
             out.kime = "bot"
         if m.get("fromMe"):
             son_yazan = "bot" if is_bot_text(m.get("body")) else "olcay"
+            mid = m.get("id")
+            mid = str(mid.get("_serialized") or mid.get("id") if isinstance(mid, dict) else mid or "")
+            t_ = next((v for k, v in tep.items() if k in mid.split("_")), None)
+            if t_ and text:
+                out.tepki.append((son_yazan, text[:120], t_[0]))
             if son_yazan == "olcay" and text:
                 out.olcay.append(text[:160])
         out.append(("me" if m.get("fromMe") else "them", text))
@@ -1643,6 +1669,7 @@ def samimi_kural(name):
             "derdi varsa önce onu anla. " if d == 2 else "ara ara yazışılıyor, tanıdık biri. Sıcak ve doğal yaz, hafif şaka yapabilirsin. ")
             + ("Ona 'sen' de; 'Hanım', 'Bey', 'Hanımefendi', 'Beyefendi' kullanma, selamlarken yalnız ön adını yaz; notta aileden biri ya da büyüğü olduğu yazıyorsa 'abla', 'yenge', 'anne' gibi yakınlığına uygun seslen. " if sen else
                "Aranızda 'siz' diye konuşuluyor, 'siz' demeyi sürdür ama soğuk ve resmi olma. ")
+            + "Hep ciddi olma: hava uygunsa takıl, espri yap, bir iki emoji koy; ama kişi üzgün, kızgın, hasta ya da ciddi bir konudaysa şakayı bırak. "
             + "Bir insan nasıl yazarsa öyle yaz: kısa, günlük dille; ders verir gibi açıklama yapma, müşteri hizmetleri gibi konuşma. "
             "Flört etme, 'canım', 'aşkım' gibi sözleri o kişi için kullanma, yapmacık övgü yazma, söz verme. ")
 
@@ -1694,7 +1721,46 @@ def chat_key(p, from_me):
     return None
 
 
+# 2026-12-25 kullanici: "Hermes ya da Claw'in yazdigi mesajlara gulme koyuyorlar ya, onu da bilsinler; ona gore cevap verebilirler"
+_TEPKI_KILIT = threading.Lock()
+
+
+def _tepki_yolu():
+    return os.path.join(os.path.dirname(_resim_yolu()), "tepkiler.json")
+
+
+def tepkiler():
+    try:
+        with open(_tepki_yolu(), encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+
+def tepki_yaz(p):
+    """WAHA message.reaction: kisinin bizim mesajimiza koydugu simge saklanir (mesaj kodu -> simge); bos simge = tepki geri alindi."""
+    q = p.get("reaction") or {}
+    mid = str(q.get("messageId") or "").split("_")
+    mid = next((x for x in reversed(mid) if x and "@" not in x), "")
+    if p.get("fromMe") or not mid:
+        return
+    with _TEPKI_KILIT:
+        d = {k: v for k, v in tepkiler().items() if time.time() - v[1] < 3 * 86400}
+        if q.get("text"):
+            d[mid] = [str(q["text"])[:12], time.time()]
+        else:
+            d.pop(mid, None)
+        with open(_tepki_yolu() + ".y", "w", encoding="utf-8") as f:
+            json.dump(d, f, ensure_ascii=False)
+        os.replace(_tepki_yolu() + ".y", _tepki_yolu())
+
+
 def wa_event(ev):
+    if ev.get("event") == "message.reaction":
+        p = ev.get("payload") or {}
+        if is_private(p.get("from") or ""):
+            tepki_yaz(p)
+        return
     if ev.get("event") not in ("message", "message.any"):
         return
     p = ev.get("payload") or {}
@@ -1801,10 +1867,10 @@ def ensure_webhook():
             ME["id"] = _user(me.get("id", ""))
             cfg = s.get("config") or {}
             current = cfg.get("webhooks") or []
-            if any(h.get("url") == url and "message.any" in (h.get("events") or []) for h in current):
+            if any(h.get("url") == url and {"message.any", "message.reaction"} <= set(h.get("events") or []) for h in current):
                 log("WhatsApp baglantisi hazir"); return
             # Ayni oturuma bagli diger kopyalarin adresleri korunur (TSArena'da hem servis hem Hermes sirasi var)
-            cfg["webhooks"] = [h for h in current if h.get("url") != url] + [{"url": url, "events": ["message.any"]}]
+            cfg["webhooks"] = [h for h in current if h.get("url") != url] + [{"url": url, "events": ["message.any", "message.reaction"]}]
             waha(f"/api/sessions/{SESSION}", {"config": cfg}, method="PUT")
             log("WhatsApp mesajlari bu programa yonlendirildi"); return
         except Exception as e:

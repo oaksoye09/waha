@@ -22,7 +22,7 @@ SESSION = E.get("WAHA_SESSION", "default")
 CONFIG_URL = E.get("AR_CONFIG_URL", "https://raw.githubusercontent.com/oaksoye09/waha/core/auto-reply.json")
 DEFAULT_TEXT = "Şu an çevrimdışıyım, daha sonra size ulaşacağım."
 # Gelen mesajdan sonra bekleme: once PC cevap verir, digerleri ancak o cevap vermezse
-DELAY = {"pc": 5, "oracle": 45, "hermes": 58, "render": 95, "fly": 120, "claw": 0}.get(ROLE, 45)  # Fly en sonda (2026-12-12); kart 5 sn (kullanici 2026-12-25: en dusuk sure)
+DELAY = {"pc": 1, "oracle": 45, "hermes": 58, "render": 95, "fly": 120, "claw": 0}.get(ROLE, 45)  # Fly en sonda (2026-12-12); kart hemen yazmaya baslar, en erken 3. sn gider (kullanici 2026-12-25: "ikisini de 3 sn ye al", "en kisa sure")
 # "hermes": cevap TSArena'daki Hermes'in kendi WhatsApp baglantisindan gider (hermes send)
 SENDER = E.get("AR_SENDER", "hermes" if ROLE == "hermes" else "waha")
 PORT = int(E.get("AR_PORT", "8090"))
@@ -640,7 +640,7 @@ def ai_reply(history, name=None):
                                  "alış/satışı biraz farklı olabilir): " + "; ".join(rates) + ".")
             sys_text += (" ÖNEMLİ: Kur, fiyat, skor, sayı gibi rakamları SADECE yukarıdaki sonuçlarda/kurlarda açıkça "
                          "yazıyorsa söyle; yazmıyorsa kesinlikle rakam uydurma, 'kesin rakamı bulamadım' de.")
-    sys_text += " " + samimi_kural(name) + sohbet_kurali(history)
+    sys_text += " " + samimi_kural(name) + sohbet_kurali(history) + kime_kurali(history, name)
     msgs = [{"role": "system", "content": sys_text}]
     for who, text in history[-12:]:
         if text:
@@ -852,7 +852,7 @@ def agent_reply(history, name=None, n=""):
         "kisaca tesekkur et (or. 'Sağ ol kardeşim'). "
         "Onceki konulari (eski haber, eski link) bu cevaba katma. ") + link_info(history) + (
         " EN ONEMLI KURAL (yukaridaki selam, unvan, 'siz' ve asistan kurallarindan once gelir): " + samimi_kural(name) + sohbet_kurali(history)
-        if sohbet_kurali(history) or samimi_kural(name) else "")
+        if sohbet_kurali(history) or samimi_kural(name) else "") + kime_kurali(history, name)
     msgs = [{"role": "system", "content": sys_text}]
     for who, text in history[-12:]:
         if text:
@@ -977,7 +977,7 @@ _TR_DENETIM = (
 TR_DENETIM_MODELLER = ("gemini-3.1-flash-lite", "gemini-3.1-flash-lite-preview", "gemini-3.5-flash-lite")
 
 
-def turkce_denetle(t, history):
+def turkce_denetle(t, history, name=None):
     """2026-12-24 kullanici: Claw 'emin olayım mıyım' yazdi ("bazı cümleleri yanlış kuruyor"). Ajanlar en hizli modelle yazdigi icin
     Turkcesi zayif model one gecebiliyor; gondermeden once ~1 sn'lik denetim. Supheli ya da gec kalan sonucta asil metin gider."""
     if not t:
@@ -991,6 +991,9 @@ def turkce_denetle(t, history):
     kural = sohbet_kurali(history)
     if kural:
         kural = " AYRICA taslak şu kurala da uymalı; uymayan cümleyi düzelt ya da at, ama sorulan sorunun cevabını atma: " + kural
+    if getattr(history, "kime", "") == "olcay":      # 2026-12-25: denetim, "Olcay gorunce cevap verir" cumlesini yine Olcay'in agzina ceviriyordu
+        kural += (" EN ONEMLI KURAL: taslağı yazan BEN, hesap sahibinin yapay zekâ asistanıdır; taslakta hesap sahibinden üçüncü kişi olarak söz edilmesi "
+                  "('Olcay görünce cevap verir' gibi) DOĞRUDUR, birinci ağza çevirme. Asistan sözü kendi üstüne alıyorsa düzelt." + kime_kurali(history, name))
     msgs = [{"role": "system", "content": _TR_DENETIM + kural}, {"role": "user", "content": f"SOHBET:\n{son}\n\nTASLAK: {g}"}]
     t0 = time.time()
     zincir = {it[2]: it for it in reversed(model_chain())}
@@ -1014,7 +1017,7 @@ def turkce_denetle(t, history):
 
 
 def reply_text(history, name=None):
-    return abi_sil(hitap_duzelt(selam_sil(turkce_denetle(etiket_temizle(_reply_text(history, name)), history), history, name), name), name)
+    return abi_sil(hitap_duzelt(selam_sil(turkce_denetle(etiket_temizle(_reply_text(history, name)), history, name), history, name), name), name)
 
 
 def _reply_text(history, name=None):
@@ -1157,8 +1160,35 @@ class Gecmis(list):
     suruyor = False
 
 
+# 2026-12-25 kullanici: "Bazen bana soylenen seyleri uzerine aliniyorlar; bana soylenenle kendilerine soyleneni ayirt etsinler"
+OLCAYA = _re.compile(r"\b(sana|size) (demiyorum|demedim|söylemiyorum|söylemedim|yazmadım|yazmıyorum)|olcay\W{0,2}(a|ya)\b.{0,20}(söylüyorum|söyledim|diyorum|dedim|yazıyorum|yazdım)|"
+                    r"sen karışma|seninle konuşmuyorum", _re.I)
+BOTA = _re.compile(r"\b(hermes|claw|yapay zek[aâ]|robot|asistan)\b", _re.I)
+
+
+def kime_kurali(history, name=None):
+    """Son mesaj Olcay'a mi, bota mi soylendi; modele acikca yazilir."""
+    kime = getattr(history, "kime", ""); eli = getattr(history, "olcay", [])[-4:]
+    ad = "Olcay" if isinstance(name, dict) and name.get("source") == "rehber" else "hesap sahibi"
+    k = ""
+    if eli:
+        k += (" KIM YAZDI: Gecmisteki su sozleri " + ad + " KENDI ELIYLE yazdi, sen yazmadin: " + " | ".join('"' + x + '"' for x in eli)
+              + ". Onlari sahiplenme, devam ettirme. ")
+    if kime == "olcay":
+        k += (f" KIME SOYLENDI (hepsinden once gelir): Kisinin son sozu {ad} adli kisiye soylendi, SANA DEGIL. Ustune alinma; o sozun muhatabi senmissin gibi "
+              "'geliyorum', 'cikiyorum', 'yaparim', 'ben ettim' deme, meydan okumaya ya da takilmaya kendi adina karsilik verme, soz verme. "
+              f"Sen {ad} yerine degil, onun asistani olarak TEK kisa, dogal, gerekirse esprili cumle yaz ve {ad}'dan ucuncu kisi olarak soz et "
+              f"(anlamca: 'bunu {ad}'a soyledin, ben karismayayim, gorunce kendisi cevap verir'); her seferinde baska sozlerle soyle. "
+              "Gecmisteki mesajlari kopyalama. Kisi genel bir bilgi soruyorsa yine cevabini ver. Kufru/argoyu tekrarlama. ")
+    elif kime == "bot":
+        k += (" KIME SOYLENDI: Kisinin son sozu SANA (yapay zeka asistana) soylendi; kendi adina dogal karsilik ver, "
+              f"{ad} soylemis ya da yapmis gibi konusma. ")
+    return k
+
+
 def history_of(msgs):
     out = Gecmis()
+    out.kime, out.olcay, son_yazan = "", [], ""
     out.suruyor = any(m.get("fromMe") and time.time() - float(m.get("timestamp") or 0) < 6 * 3600 for m in msgs)
     for m in sorted(msgs, key=lambda m: float(m.get("timestamp") or 0)):
         govde = (m.get("body") or "").strip()
@@ -1188,7 +1218,25 @@ def history_of(msgs):
                 text = (f'[Bu kişi OLCAY\'IN KENDİ WhatsApp DURUMUNA cevap yazdı. Durumu OLCAY paylaştı; durumdaki şu söz '
                         f'OLCAY\'IN KENDİ SÖZÜDÜR, bu kişinin değil: "{q[:300]}". Bu kişinin yazdığı yalnızca bundan sonrasıdır:] ' + text)
             elif q:
-                text = f'[şu mesaja cevap olarak: "{q[:300]}"] ' + text
+                b = next((x for x in msgs if x.get("fromMe") and (x.get("body") or "").strip()[:200] == q[:200]), None)
+                kim = "bot" if is_bot_text(q) else "olcay" if b else ""
+                text = (f'[{"SENİN (yapay zekânın)" if kim == "bot" else "OLCAY" + chr(39) + "IN kendi eliyle yazdığı" if kim else ""} '
+                        f'şu mesaja cevap olarak: "{q[:300]}"] ').replace("[ ", "[") + text
+                out.kime = kim
+            else:
+                out.kime = ""
+            if durum:
+                out.kime = "olcay"
+        elif not m.get("fromMe"):
+            out.kime = son_yazan      # alinti yoksa: en son kim yazdiysa ona karsilik sayilir
+        if not m.get("fromMe") and OLCAYA.search(govde):
+            out.kime = "olcay"
+        elif not m.get("fromMe") and BOTA.search(govde):
+            out.kime = "bot"
+        if m.get("fromMe"):
+            son_yazan = "bot" if is_bot_text(m.get("body")) else "olcay"
+            if son_yazan == "olcay" and text:
+                out.olcay.append(text[:160])
         out.append(("me" if m.get("fromMe") else "them", text))
     return out
 
@@ -1268,11 +1316,12 @@ def sahip_donus_bekle(msgs):
              if m.get("fromMe") and not (ai_mode() and is_bot_text(m.get("body")))]
     if senin and son_gelen and max(senin) >= son_gelen:
         return None
+    # 2026-12-25 kullanici: "Ben yazarsam yazmasinlar ya da mesaji okursam; mavi tik olursa yani"
+    if son_gelen and owner_read(msgs):
+        return None
     kalan = 0.0
     if senin:
         kalan = max(kalan, max(senin) + cd - now)
-    if son_gelen and owner_read(msgs):
-        kalan = max(kalan, son_gelen + cd - now)
     return max(0.0, kalan)
 
 
@@ -1683,7 +1732,7 @@ def wa_event(ev):
         # Program yeniden baslamis olsa bile: son 12 saatte bu sohbete sen yazdiysan cevap gitmez
         k = sahip_donus_bekle(msgs)
         if k is None:
-            log("son mesaja sen cevap vermissin; bot susuyor")
+            log("son mesaja sen cevap vermissin ya da okumussun; bot susuyor")
             return False
         if k > 0:
             log(f"sohbettesin; {k:.0f} sn sonra tekrar bakilacak")

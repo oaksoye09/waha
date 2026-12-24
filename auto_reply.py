@@ -22,7 +22,7 @@ SESSION = E.get("WAHA_SESSION", "default")
 CONFIG_URL = E.get("AR_CONFIG_URL", "https://raw.githubusercontent.com/oaksoye09/waha/core/auto-reply.json")
 DEFAULT_TEXT = "Şu an çevrimdışıyım, daha sonra size ulaşacağım."
 # Gelen mesajdan sonra bekleme: once PC cevap verir, digerleri ancak o cevap vermezse
-DELAY = {"pc": 20, "oracle": 45, "hermes": 58, "render": 95, "fly": 120, "claw": 0}.get(ROLE, 45)  # Fly en sonda (2026-12-12)
+DELAY = {"pc": 5, "oracle": 45, "hermes": 58, "render": 95, "fly": 120, "claw": 0}.get(ROLE, 45)  # Fly en sonda (2026-12-12); kart 5 sn (kullanici 2026-12-25: en dusuk sure)
 # "hermes": cevap TSArena'daki Hermes'in kendi WhatsApp baglantisindan gider (hermes send)
 SENDER = E.get("AR_SENDER", "hermes" if ROLE == "hermes" else "waha")
 PORT = int(E.get("AR_PORT", "8090"))

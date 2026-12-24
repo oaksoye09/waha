@@ -3458,13 +3458,19 @@ def main_once(args: argparse.Namespace) -> int:
         novel = [story for story in novel if story not in depremler]
     # User (2026-12-23): GTA 6 at once; martyr, attack, explosion, earthquake and collapse news above come first
     if os.getenv("GTA6_IMMEDIATE", "true").lower() == "true":
-        gta = [story for story in novel if is_gta6_story(story) and (story.video_url or story.image_url)]
+        # User (2026-12-24): "GTA 6 nin her haberini paylasma, sadece garip olanlarini paylas"; plain GTA 6 posts from
+        # the social pages never go out, not from the ordinary queue either
+        gta_hepsi = [story for story in novel if is_gta6_story(story)]
+        novel = [story for story in novel if story not in gta_hepsi]
+        gta = [story for story in gta_hepsi if story.video_url or story.image_url]
         os.environ.setdefault("GTA6_MIN_INTERVAL_MINUTES", "195")
         if gta and too_soon(last_instant_post(state_path), "GTA6_MIN_INTERVAL_MINUTES"):
             log(f"{len(gta)} GTA 6 stories wait: last at-once post under 3h15m ago")
             gta = []
         gta.sort(key=lambda item: (bool(item.video_url), item.published), reverse=True)
-        gta = [story for story in gta[:4] if checker_says(story, "genel") != "evet"]  # "evet" = misleading
+        # strange = "evet"; when the checker cannot decide the post is left out
+        gta = [story for story in gta[:6] if checker_says(story, "gta") == "evet"][:3]
+        gta = [story for story in gta if checker_says(story, "genel") != "evet"]  # "evet" = misleading
         if gta:
             try:
                 recipients = excluded_recipients(session, h)

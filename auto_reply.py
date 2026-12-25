@@ -1952,6 +1952,10 @@ def ifade_birak(msgs, key, emoji):
     m = max((m for m in msgs if not m.get("fromMe")), key=lambda m: float(m.get("timestamp") or 0))
     mid = m.get("id")
     mid = str(mid.get("_serialized") or mid.get("id") if isinstance(mid, dict) else mid)
+    # 2026-12-25: @lid kimligiyle birakilan ifade telefonda gorunmedi, numarayla (@c.us) birakilan gorundu
+    p = mid.split("_")
+    if len(p) == 3 and p[1].endswith("@lid") and str(key).isdigit():
+        mid = f"{p[0]}_{key}@c.us_{p[2]}"
     waha("/api/reaction", {"session": SESSION, "messageId": mid, "reaction": emoji}, method="PUT")
     ifade_yazildi(key, emoji)
     log(f"ifade birakildi {emoji}")

@@ -65,13 +65,14 @@ BOT_SIMGE = "🤖"
 
 def _claw_mesaj(b):
     b = (b or "").strip()
-    return "Claw:" in b[:15] or b.startswith(BOT_SIMGE + ESKI_CLAW_ISARET) or CLAW_ISARET in b[:4]
+    return "Claw:" in b[:15] or b.startswith(CLAW_PREFIX.strip()) or b.startswith(BOT_SIMGE + ESKI_CLAW_ISARET) or CLAW_ISARET in b[:4]
 
 
 def _rastgele(p):
     if not CFG.get("random_icons"):
         return p
-    return BOT_SIMGE + (CLAW_ISARET + " " if _claw_onek(p) else " ")
+    # 2026-12-25 kullanici: "Claw a eski hali koy" (kirmizi istakoz); Hermes robot kalir
+    return CLAW_PREFIX if _claw_onek(p) else BOT_SIMGE + " "
 
 
 def bot_prefix():
@@ -398,7 +399,7 @@ def _note_speed(url, model, secs):
 def clean_text(t):
     """Bazi modeller (Gemma) dusunme metnini cevaba yaziyor; onu at."""
     import re
-    t = re.sub(r"^(?:\s*🤖\s*[\u00b7\u2022]?)+\s*", "", t or "")   # 2026-12-23: ajan isareti kendi de yazarsa iki kez cikmasin
+    t = re.sub(r"^(?:\s*(?:🤖\s*[\u00b7\u2022]?|🦞))+\s*", "", t or "")   # 2026-12-23: ajan isareti kendi de yazarsa iki kez cikmasin
     t = re.sub(r"<thought>.*?</thought>", "", t or "", flags=re.S)
     t = re.sub(r"<think>.*?</think>", "", t, flags=re.S)
     return t.strip()

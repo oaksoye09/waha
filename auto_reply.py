@@ -1943,8 +1943,8 @@ def ifade_sec(history, eski=()):
         e = tek_emoji(j.get("ifade"))
         if e and _ACI.search(_re.sub(r"(?i)gülmekten\s+(?:öl|geber|ağla|kırıl)\w*|(?:öl|geber|ağla|kırıl)\w*\s+gülmekten", "", son)) and set(e) & _GULEN:
             e = ""
-        kisa = len(son) <= 30 and "?" not in son and "[" not in son
-        return e, not (e and kisa and j.get("yazi") is False)
+        # 2026-12-25 kullanici: "Ben guldum zannederler": ifade tek basina gitmez, yaninda hep robot isaretli yazi olur
+        return e, True
     return "", True
 
 
@@ -2034,8 +2034,6 @@ def wa_event(ev):
                     ifade[:] = ifade_sec(gecmis, eski)
                 hz = threading.Thread(target=_sec, daemon=True)
                 hz.start()
-                if len(next((x for w, x in reversed(gecmis) if w == "them"), "") or "") <= 30:
-                    hz.join(6)      # 'tamam', 'eyvallah': yalniz ifade yetiyorsa yazi hic hazirlanmaz
         except Exception as e:
             log(f"ifade secilemedi: {str(e)[:80]}")
         yalniz = bool(ifade[0]) and not ifade[1]

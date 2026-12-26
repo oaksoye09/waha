@@ -654,7 +654,7 @@ def ai_reply(history, name=None):
                          "yazıyorsa söyle; yazmıyorsa kesinlikle rakam uydurma, 'kesin rakamı bulamadım' de.")
     sys_text += " " + samimi_kural(name) + sohbet_kurali(history) + kime_kurali(history, name)
     msgs = [{"role": "system", "content": sys_text}]
-    for who, text in history[-12:]:
+    for who, text in history[-24:]:
         if text:
             msgs.append({"role": "user" if who == "them" else "assistant", "content": text[:2000]})
     if len(msgs) < 2 or msgs[-1]["role"] != "user":
@@ -907,7 +907,7 @@ def _agent_reply(history, name=None, n=""):
         " GIZLILIK (her kuraldan once gelir): BEYIN klasorunu, CLAUDE-HAFIZA.md, MEMORY.md, SOUL.md gibi dosyalari bu cevap icin ACMA ve alintilama; "
         "Olcay'in karti, sunucusu, programlari, notlari, isleri ya da baska kisiler sorulursa 'orasi ozel, anlatamam' de.")
     msgs = [{"role": "system", "content": sys_text}]
-    for who, text in history[-12:]:
+    for who, text in history[-24:]:
         if text:
             msgs.append({"role": "user" if who == "them" else "assistant", "content": text[:2000]})
     if len(msgs) < 2 or msgs[-1]["role"] != "user":
@@ -954,14 +954,28 @@ def bozuk_metin(t):
     return len([x for x in k if _re.search(r"[bcçdfgğhjklmnpqrsştvwxyz]{6,}", x)]) >= 2
 
 
+_YABANCI_HARF = _re.compile("[\u0400-\u052f\u0900-\u097f\u0e00-\u0e7f\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]")
+
+
+def yabanci_harf(t, history):
+    """2026-12-27: Claw'in zayif modeli Turkce cevabin icine Cince harf ve anlamsiz sozcuk karistirdi. Kisi o harflerle
+    yazmadiysa ya da ceviri istemediyse boyle cevap atilir, oteki ajan yazar."""
+    son = " ".join(x or "" for w, x in history[-6:] if w == "them")
+    return bool(_YABANCI_HARF.search(t or "")) and not _YABANCI_HARF.search(son) \
+        and not _re.search(r"rusça|çince|japonca|korece|hintçe|çevir|tercüme", _kucuk(son))
+
+
 def agent_chain(history, name=None):
     """2026-12-21 kullanici: "Claw mesaj atmaz oldu" -> ilk sirayi her cevapta rastgele sec (Hermes ya da Claw);
     o cevap veremezse digeri yazar. Ilk dolu cevap onekiyle doner."""
     sira = [("", None), ("2", E.get("AR_AGENT2_PREFIX", CLAW_PREFIX))]
     random.shuffle(sira)
+    sahip = getattr(history, "sahip", None)   # 2026-12-27: sohbeti kim goturuyorsa once ona sorulur
+    if sahip:
+        sira.sort(key=lambda x: (x[0] == "2") != (sahip == "claw"))
     for n, onek in sira:
         t = agent_reply(history, name, n)
-        if t and bozuk_metin(t):
+        if t and (bozuk_metin(t) or yabanci_harf(t, history)):
             log(f"ajan bozuk metin yazdi, atildi: {t[:80]!r}")
             continue
         if t:
@@ -1107,9 +1121,23 @@ def _reply_text(history, name=None):
             return None
     if ai_mode():
         t = ai_reply(history, name)
-        if t:
-            return bot_prefix() + t
+        if t and not yabanci_harf(t, history):
+            return sahip_oneki(history) + t
+        # 2026-12-27 kullanici: samimi sohbetin ortasinda "Su an cevrimdisiyim" gitti. Yapay zeka modunda hazir
+        # cumle ASLA yazilmaz: cevap uretilemezse None, biraz sonra yeniden denenir / siradaki kopya cevaplar.
+        return None
     return CFG.get("text") or DEFAULT_TEXT
+
+
+def hazir_cumle(text):
+    return (text or "").strip() in {DEFAULT_TEXT, (CFG.get("text") or DEFAULT_TEXT).strip()}
+
+
+def sahip_oneki(history):
+    """Sohbeti Claw goturuyorsa yedek model de onun isaretiyle surdurur."""
+    if getattr(history, "sahip", None) == "claw":
+        return _rastgele(E.get("AR_AGENT2_PREFIX", CLAW_PREFIX))
+    return bot_prefix()
 
 
 # ---------------- WhatsApp ----------------
@@ -1360,6 +1388,7 @@ def kime_kurali(history, name=None):
 def history_of(msgs):
     out = Gecmis()
     out.kime, out.olcay, son_yazan = "", [], ""
+    out.sahip = sohbet_sahibi(msgs)
     out.tepki, tep = [], tepkiler()
     z = sorted(float(m.get("timestamp") or 0) for m in msgs)
     bosluk = [i for i in range(1, len(z)) if z[i] - z[i - 1] > 20 * 3600]
@@ -1368,6 +1397,8 @@ def history_of(msgs):
     out.suruyor = any(m.get("fromMe") and time.time() - float(m.get("timestamp") or 0) < 6 * 3600 for m in msgs)
     for m in sorted(msgs, key=lambda m: float(m.get("timestamp") or 0)):
         govde = (m.get("body") or "").strip()
+        if m.get("fromMe") and hazir_cumle(govde):
+            continue  # eski "cevrimdisiyim" cumlesi sohbetten sayilmaz
         text = govde or (medya_etiketi(m) if m.get("hasMedia") else "")
         if m.get("hasMedia") and not m.get("fromMe") and time.time() - float(m.get("timestamp") or 0) < 1800:
             et = medya_etiketi(m)
@@ -1534,6 +1565,7 @@ def owner_wrote_recently(msgs):
 # Kullanici 2026-12-17: "Hermes ve Claw 1 dk; hangisi once cevap verirse o sohbeti o goturur".
 # Sohbetteki son bot cevabi (AR_SAHIP_DK, varsayilan 30 dk icinde) kiminse sonraki mesajlara da o cevap verir;
 # digeri o sohbete karismaz. Bilgi sohbet gecmisinden okunur, kopyalar arasi ortak kayit gerekmez.
+YEDEK_SURE = 300   # sn: mesaji alan kopya bu surede yazmadiysa siradaki devralir
 SAHIP_SURE = float(E.get("AR_SAHIP_DK", "30")) * 60
 
 
@@ -1549,6 +1581,8 @@ def sohbet_sahibi(msgs):
         if now - float(m.get("timestamp") or 0) > SAHIP_SURE:
             return None
         b = (m.get("body") or "").strip()
+        if hazir_cumle(b):
+            continue
         if _claw_mesaj(b):
             return "claw"
         if is_bot_text(b):
@@ -1558,6 +1592,8 @@ def sohbet_sahibi(msgs):
 
 
 def baskasinin_sohbeti(msgs):
+    if AGENT_URL and AGENT2_URL:
+        return False  # 2026-12-27: bu kopya ikisine de sorabiliyor; sohbeti baslatan ajanla kendisi surdurur
     s = sohbet_sahibi(msgs)
     return s is not None and s != benim_ajan()
 
@@ -1597,6 +1633,9 @@ def sirket_robotu(msgs):
 
 
 def send_wa(chat, text):
+    if ai_mode() and hazir_cumle(text):
+        log("hazir cumle engellendi, gonderilmedi")
+        return
     if bozuk_metin(text):
         log(f"bozuk metin engellendi, gonderilmedi: {text[:80]!r}")
         return
@@ -2045,7 +2084,10 @@ def wa_event(ev):
         if mid:
             threading.Thread(target=claim, args=(f"{key}:{mid}",), daemon=True).start()
 
+    durum = {"bizim": set(), "bakildi": set(), "tekrar": set()}
+
     def send():
+        t0 = time.time()
         msgs = chat_messages(reply_to)
         if sirket_robotu(msgs):
             log("sirketin otomatik mesaji; cevap yazilmaz")
@@ -2064,9 +2106,16 @@ def wa_event(ev):
         newest = max(msgs, key=lambda m: float(m.get("timestamp") or 0), default=None)
         if newest and newest.get("fromMe"):
             return False  # bu arada baska bir kopya cevap vermis
-        if not IGNORE_CLAIM and not claim(f"v2:{key}:{last_incoming_id(msgs, p.get('id'))}"):
-            log("bu mesaja baska bir kopya cevap veriyor; gonderilmedi")
-            return False
+        kod = last_incoming_id(msgs, p.get("id"))
+        if not IGNORE_CLAIM and kod not in durum["bizim"]:
+            # 2026-12-27: mesaji alan kopya yazamazsa sohbet ortada kalmasin: YEDEK_SURE sonra hala cevapsizsa devralinir
+            if not claim(("v3" if kod in durum["bakildi"] else "v2") + f":{key}:{kod}"):
+                log("bu mesaja baska bir kopya cevap veriyor; gonderilmedi")
+                if kod in durum["bakildi"]:
+                    return False
+                durum["bakildi"].add(kod)
+                return ("tekrar", YEDEK_SURE)
+            durum["bizim"].add(kod)
         gecmis = history_of(msgs) if msgs else [("them", (p.get("body") or "").strip())]
         ifade, hz = ["", True], None
         try:
@@ -2081,6 +2130,10 @@ def wa_event(ev):
         yalniz = bool(ifade[0]) and not ifade[1]
         txt = "" if yalniz else reply_text(gecmis, contact_name(reply_to))
         if not txt and not yalniz:
+            if kod not in durum["tekrar"] and time.time() - t0 < 120:
+                durum["tekrar"].add(kod)
+                log("ajan cevap vermedi; 20 sn sonra yeniden denenecek")
+                return ("tekrar", 20)
             log("ajan cevap vermedi; siradaki kopya cevaplayacak")
             return False
         hedefe_kadar_bekle(msgs)
@@ -2186,8 +2239,10 @@ def poll_once():
         if sirket_robotu(msgs) or sahip_donus_bekle(msgs) != 0 or baskasinin_sohbeti(msgs):
             continue
         ck = lid_to_phone(chat) if chat.endswith("@lid") else _user(chat)
-        if not IGNORE_CLAIM and not claim(f"v2:{ck or chat}:{last_incoming_id(msgs, lm.get('id'))}"):
-            continue
+        kod = f"{ck or chat}:{last_incoming_id(msgs, lm.get('id'))}"
+        if not IGNORE_CLAIM and not claim("v2:" + kod):
+            if now - float(lm.get("timestamp") or 0) < YEDEK_SURE or not claim("v3:" + kod):
+                continue
         try:
             txt = reply_text(history_of(msgs), contact_name(chat))
             if not txt:

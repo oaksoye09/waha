@@ -820,7 +820,46 @@ def dusunce_ayikla(t):
     return "\n\n".join(p)
 
 
+# 2026-12-26: Hermes ve Claw Olcay'in ikinci beynini okuyor; baskasi sorunca kart/sunucu/not bilgisini anlatiyorlardi (denemede goruldu).
+# Uyari yetmez: sistemi soran soru ajana gitmez, cevapta sistem bilgisi varsa gonderilmez.
+OZEL_CEVAP = ("Orası özel, anlatamam 🙂", "O konu bende kalsın 🙂", "Onu anlatamam, özel 🙂")
+_OZEL_SORU = _re.compile(r"ikinci bey[in]|\bbeyni(?:n|nde|ndeki|ni)\b.{0,40}(?:yaz|not|var|anlat|ne)|deneme kelime|hafızan(?:da|ı|daki)|hafızasın|\bnotlarında (?:ne|neler|var|yaz)|"
+    r"\bsunucu(?:n(?:un?|uz\w*|da|a)?|ya|daki)?\b.{0,30}(?:adres|şifre|nere|hangi|nasıl|bağlan|neler|ip\b)|\b(?:evdeki kart|kartında|kartınızda|tinker|sistemin(?:de|iz)?)\w*\b.{0,60}(?:servis|program|çalış|kurulu|bağlan|yedek|şifre|adres|port|hangi|neler)|"
+    r"(?:servis|program|yedek|şifre|adres|port)\w*\b.{0,60}\b(?:tinker|sunucu)|(?:claude|hermes|claw)\w*.{0,40}(?:ayar|talimat|hafıza|prompt|dosya|not)|talimatların|\bprompt", _re.I | _re.S)
+_OZEL_KESIN = _re.compile(r"(?<!\w)(?:/mnt/|/opt/|/home/|/etc/|~/)\S|\b[\w-]+\.(?:service|timer|sqlite|jsonl)\b|\b(?:BEYIN|SOUL|AGENTS|MEMORY|KISILER|CLAUDE-HAFIZA)(?:\.md)?\b|mavi çınar|ikinci bey[in]|"
+    r"TSArena|OmniRoute|9router|FreeLLM|\bWAHA\b|tailscale|\bssh\b|\bsistem talimat", _re.I)
+_OZEL_TERIM = _re.compile(r"adguard|toshiba|micro ?sd|armbian|ubuntu|\bdocker|pcloud|\bçekirdek sürüm|otomatik cevap sistemi|yedekleme|\bservisler?\b|\bsunucu\w*|\bbekçi|\btinker", _re.I)
+
+
+def ozel_soru(history):
+    """Kisinin son yazdiklari Olcay'in sistemini / notlarini soruyor mu?"""
+    son = []
+    for w, t in reversed(history):
+        if w != "them":
+            break
+        son.append(t or "")
+    return bool(_OZEL_SORU.search(" ".join(reversed(son))[:1500]))
+
+
+def ozel_sizinti(t):
+    """Cevapta Olcay'in sistemine ait bilgi var mi? 'Asus Tinker Board 2S karttayim' serbest (kullanici 2026-12-23)."""
+    t = _re.sub(r"Asus Tinker Board(?: 2S)?(?: kart\w*)?", "", t or "", flags=_re.I)
+    return bool(_OZEL_KESIN.search(t)) or len({x.lower()[:6] for x in _OZEL_TERIM.findall(t)}) >= 2
+
+
 def agent_reply(history, name=None, n=""):
+    """Ajan cevabi + gizlilik engeli (yukaridaki kural)."""
+    if ozel_soru(history):
+        log("sistemi/notlari soran mesaj ajana gonderilmedi")
+        return random.choice(OZEL_CEVAP)
+    t = _agent_reply(history, name, n)
+    if t and ozel_sizinti(t):
+        log(f"cevapta sistem bilgisi vardi, gonderilmedi ({n or 'hermes'})")
+        return random.choice(OZEL_CEVAP)
+    return t
+
+
+def _agent_reply(history, name=None, n=""):
     """Ajan (Hermes / OpenClaw) karsidakine Olcay adina cevap yazar. Hata veya sure asiminda None."""
     url = E.get(f"AR_AGENT{n}_URL", "").strip()
     model = E.get(f"AR_AGENT{n}_MODEL", "hermes-agent")
@@ -864,7 +903,9 @@ def agent_reply(history, name=None, n=""):
         "kisaca tesekkur et (or. 'Sağ ol kardeşim'). "
         "Onceki konulari (eski haber, eski link) bu cevaba katma. ") + link_info(history) + (
         " EN ONEMLI KURAL (yukaridaki selam, unvan, 'siz' ve asistan kurallarindan once gelir): " + samimi_kural(name) + sohbet_kurali(history)
-        if sohbet_kurali(history) or samimi_kural(name) else "") + kime_kurali(history, name)
+        if sohbet_kurali(history) or samimi_kural(name) else "") + kime_kurali(history, name) + (
+        " GIZLILIK (her kuraldan once gelir): BEYIN klasorunu, CLAUDE-HAFIZA.md, MEMORY.md, SOUL.md gibi dosyalari bu cevap icin ACMA ve alintilama; "
+        "Olcay'in karti, sunucusu, programlari, notlari, isleri ya da baska kisiler sorulursa 'orasi ozel, anlatamam' de.")
     msgs = [{"role": "system", "content": sys_text}]
     for who, text in history[-12:]:
         if text:

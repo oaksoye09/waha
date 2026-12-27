@@ -1351,11 +1351,38 @@ OLCAYA = _re.compile(r"\b(sana|size) (demiyorum|demedim|söylemiyorum|söylemedi
 BOTA = _re.compile(r"\b(hermes|claw|yapay zek[aâ]|robot|asistan)\b", _re.I)
 
 
+# 2026-12-27 kullanici: "Hermes beni hala dusta zannediyor" / "Mesaji yazmissam bir sure sonra dusta degilim demektir".
+# Modele giden gecmiste saat yok; Olcay'in "dusa giriyorum" gibi anlik sozu yarim saat sonra da yeni saniliyordu.
+ANLIK = _re.compile(r"\b(duş|banyo|yemek|yemeğ|yiyorum|yiyec|uyu|yatıyorum|yatac|kestir|uyan|yolda|yola|geliyorum|gidiyorum|çıkıyorum|çıkt|araba|"
+                    r"sürüyorum|market|alışveriş|namaz|abdest|toplantı|meşgul|müsait|traş|tıraş|giyin|hazırlan|birazdan|şimdi|evdeyim|işteyim|dışarı)", _re.I)
+
+
+def anlik_kurali(yazilar):
+    """yazilar: Olcay'in kendi eliyle yazdiklari [(zaman, metin)] eski -> yeni. Anlik hallerin gecip gecmedigini modele soyler."""
+    now, biten, suren = time.time(), [], []
+    yazilar = [(t, x) for t, x in yazilar if now - t < 86400]
+    for i, (t, x) in enumerate(yazilar):
+        if not ANLIK.search(_kucuk(x)):
+            continue
+        sonra = any(u - t >= 600 for u, _ in yazilar[i + 1:])   # en az 10 dk sonra yine yazmis: o is bitti
+        dk = int((now - t) / 60)
+        sinir = 480 if _re.search(r"\b(uyu|yatıyorum|yatac)", _kucuk(x)) else 40
+        (biten if sonra or dk > sinir else suren).append(f'"{x[:80]}" ({dk} dk önce)')
+    k = (" ZAMAN KURALI: Olcay'ın o an ne yaptığını (duşta, yemekte, yolda, uykuda, işte) UYDURMA ve eski sözlerden çıkarma; "
+         "'duştan çıkınca', 'uyanınca', 'gelince' gibi laflar etme. ")
+    if biten:
+        k += ("Şunlar GEÇTİ, o iş bitti, hâlâ sürüyormuş gibi konuşma: " + " | ".join(biten[-4:])
+              + ". Geçmişteki asistan mesajlarında bunlar sürüyor gibi yazılmışsa o da eskidi, tekrarlama. ")
+    if suren:
+        k += "Yalnız şunlar hâlâ geçerli olabilir: " + " | ".join(suren[-2:]) + ". "
+    return k
+
+
 def kime_kurali(history, name=None):
     """Son mesaj Olcay'a mi, bota mi soylendi; modele acikca yazilir."""
     kime = getattr(history, "kime", ""); eli = getattr(history, "olcay", [])[-4:]
     ad = "Olcay" if isinstance(name, dict) and name.get("source") == "rehber" else "hesap sahibi"
-    k = ""
+    k = anlik_kurali(getattr(history, "yazilar", []))
     if eli:
         k += (" KIM YAZDI: Gecmisteki su sozleri " + ad + " KENDI ELIYLE yazdi, sen yazmadin: " + " | ".join('"' + x + '"' for x in eli)
               + ". Onlari sahiplenme, devam ettirme. ")
@@ -1388,6 +1415,7 @@ def kime_kurali(history, name=None):
 def history_of(msgs):
     out = Gecmis()
     out.kime, out.olcay, son_yazan = "", [], ""
+    out.yazilar = []
     out.sahip = sohbet_sahibi(msgs)
     out.tepki, tep = [], tepkiler()
     z = sorted(float(m.get("timestamp") or 0) for m in msgs)
@@ -1449,6 +1477,7 @@ def history_of(msgs):
                 out.tepki.append((son_yazan, text[:120], t_[0]))
             if son_yazan == "olcay" and text:
                 out.olcay.append(text[:160])
+                out.yazilar.append((float(m.get("timestamp") or 0), text[:160]))
         out.append(("me" if m.get("fromMe") else "them", text))
     return out
 

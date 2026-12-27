@@ -312,12 +312,22 @@ def is_turkey_related(text: str) -> bool:
     return any(_contains_news_term(text, word) for word in TURKEY_WORDS)
 
 
+# 2026-12-27 kullanici: "ilker gumusoluk da listeye ekle, komik seyleri oluyor bazen". Komedyenin aciklamasinda
+# "komik" yazmaz; bu sayfalarin VIDEOLARI komik sayilir, reklam/bilet duyurulari sayilmaz.
+COMEDY_PAGES = {"instagram.com/ilkergumusoluk"}
+COMEDY_AD_RE = re.compile(r"çekiliş|indirim|satın al|sipariş|sponsor|reklam|#?iş ?birliği|kampanya|bilet|link(?:i|te)?\b", re.I)
+
+
+def is_comedy_video(story: Story) -> bool:
+    return bool(story.source in COMEDY_PAGES and story.video_url and not COMEDY_AD_RE.search(f"{story.title} {story.summary}"))
+
+
 def is_priority_social(story: Story) -> bool:
     """User's first choice: funny/viral X videos, violent videos, and news about something that went viral."""
     text = _text_of(story)
     from_x = story.source.startswith(SOCIAL_PREFIXES)
     viral = any(_contains_news_term(text, word) for word in SOCIAL_VIRAL_WORDS)
-    funny = any(_contains_news_term(text, word) for word in FUNNY_WORDS) or any(char in FUNNY_EMOJIS for char in text)
+    funny = any(_contains_news_term(text, word) for word in FUNNY_WORDS) or any(char in FUNNY_EMOJIS for char in text) or is_comedy_video(story)
     violent = any(_contains_news_term(text, word) for word in VIOLENCE_WORDS)
     if viral:
         return True                       # "viral oldu", "sosyal medyada ilgi gördü"
@@ -333,7 +343,7 @@ def story_priority(story: Story) -> int:
     disaster/rescue, other X videos, breaking RSS, other RSS."""
     text = _text_of(story)
     from_x = story.source.startswith(SOCIAL_PREFIXES)
-    funny = any(_contains_news_term(text, word) for word in FUNNY_WORDS) or any(char in FUNNY_EMOJIS for char in text)
+    funny = any(_contains_news_term(text, word) for word in FUNNY_WORDS) or any(char in FUNNY_EMOJIS for char in text) or is_comedy_video(story)
     viral = any(_contains_news_term(text, word) for word in SOCIAL_VIRAL_WORDS) or (from_x and story.views >= VIRAL_X_VIEWS)
     if (funny and (story.video_url or from_x)) or is_animal_video(story):
         return 9                          # funny real videos (X first, RSS "görenleri güldürdü" videos too) + animal videos
@@ -599,6 +609,7 @@ def is_instant_social(story: Story) -> bool:
     return (any(_contains_news_term(text, word) for word in FUNNY_WORDS)
             or any(char in FUNNY_EMOJIS for char in text)
             or any(_contains_news_term(text, word) for word in SOCIAL_VIRAL_WORDS + REACTION_WORDS)
+            or is_comedy_video(story)
             or (story.source.startswith(SOCIAL_PREFIXES) and story.views >= VIRAL_X_VIEWS))
 
 
@@ -667,7 +678,7 @@ def is_animal_video(story: Story) -> bool:
 def is_funny_story(story: Story) -> bool:
     text = _text_of(story)
     return (any(_contains_news_term(text, word) for word in FUNNY_WORDS) or any(char in FUNNY_EMOJIS for char in text)
-            or is_animal_video(story))
+            or is_animal_video(story) or is_comedy_video(story))
 NORMAL_MIN_SCORE = int(os.getenv("NORMAL_MIN_SCORE", "60"))
 
 
@@ -679,7 +690,7 @@ def importance_score(story: Story, pool: list[Story] | None = None) -> int:
     age_minutes = max(0.0, (dt.datetime.now(dt.timezone.utc) - story.published).total_seconds() / 60) if story.published else 24 * 60
     freshness = 25 if age_minutes <= 60 else 22 if age_minutes <= 180 else 18 if age_minutes <= 360 else 14 if age_minutes <= 720 else 10
     # Sosyal ilgi ve viral etki (25)
-    funny = any(_contains_news_term(text, word) for word in FUNNY_WORDS) or any(char in FUNNY_EMOJIS for char in text)
+    funny = any(_contains_news_term(text, word) for word in FUNNY_WORDS) or any(char in FUNNY_EMOJIS for char in text) or is_comedy_video(story)
     viral = any(_contains_news_term(text, word) for word in SOCIAL_VIRAL_WORDS)
     reaction = any(_contains_news_term(text, word) for word in REACTION_WORDS)
     social = 0

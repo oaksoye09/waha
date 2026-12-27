@@ -1357,6 +1357,31 @@ ANLIK = _re.compile(r"\b(duş|banyo|yemek|yemeğ|yiyorum|yiyec|uyu|yatıyorum|ya
                     r"sürüyorum|market|alışveriş|namaz|abdest|toplantı|meşgul|müsait|traş|tıraş|giyin|hazırlan|birazdan|şimdi|evdeyim|işteyim|dışarı)", _re.I)
 
 
+# 2026-12-27 kullanici: "burda uyuyacam dediysem bu bilgi Hermes, Claw ve Fly'a gitmeli, soranlara uyuyor der". Karttaki `olcay-hal`
+# komutu DATA/olcay-hal.json yazar: {"metin": "uyuyor", "bas": zaman, "bit": zaman}. Olcay herhangi bir sohbete elle yazinca biter.
+HAL_YOL = os.path.join(DATA, "olcay-hal.json")
+
+
+def olcay_hal():
+    try:
+        with open(HAL_YOL, encoding="utf-8") as f:
+            h = json.load(f)
+        return h if h.get("metin") and float(h["bas"]) - 60 <= time.time() < float(h["bit"]) else None
+    except Exception:
+        return None
+
+
+def hal_bitir(ts):
+    """Olcay elle yazdi: bildirdigi hal en az 10 dk once baslamissa gecmistir."""
+    h = olcay_hal()
+    if h and ts - float(h["bas"]) >= 600:
+        try:
+            os.remove(HAL_YOL)
+            log("olcay'in bildirdigi hal bitti (kendisi yazdi)")
+        except OSError:
+            pass
+
+
 def anlik_kurali(yazilar):
     """yazilar: Olcay'in kendi eliyle yazdiklari [(zaman, metin)] eski -> yeni. Anlik hallerin gecip gecmedigini modele soyler."""
     now, biten, suren = time.time(), [], []
@@ -1368,6 +1393,12 @@ def anlik_kurali(yazilar):
         dk = int((now - t) / 60)
         sinir = 480 if _re.search(r"\b(uyu|yatıyorum|yatac)", _kucuk(x)) else 40
         (biten if sonra or dk > sinir else suren).append(f'"{x[:80]}" ({dk} dk önce)')
+    h = olcay_hal()
+    if h and not any(t - float(h["bas"]) >= 600 for t, _ in yazilar):
+        dk = max(1, int((now - float(h["bas"])) / 60))
+        return (f" OLCAY ŞU AN: {str(h['metin'])[:120]} (bunu {dk} dk önce kendisi bildirdi, kesin bilgi). Kişi Olcay'ı arıyor, soruyor, "
+                "çağırıyor ya da ondan cevap bekliyorsa bunu kısa ve doğal biçimde SÖYLE; sormuyorsa zorla katma. Ayrıntı uydurma, "
+                "döneceği saati söyleme. ")
     k = (" ZAMAN KURALI: Olcay'ın o an ne yaptığını (duşta, yemekte, yolda, uykuda, işte) UYDURMA ve eski sözlerden çıkarma; "
          "'duştan çıkınca', 'uyanınca', 'gelince' gibi laflar etme. ")
     if biten:
@@ -2102,6 +2133,7 @@ def wa_event(ev):
             chats.bot_wrote("wa:" + key)
         else:
             chats.owner_wrote("wa:" + key)
+            hal_bitir(float(p.get("timestamp") or time.time()))
         return
     reply_to = p.get("from")
     if reply_wait() > 300:

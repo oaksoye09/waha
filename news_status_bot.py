@@ -3308,6 +3308,10 @@ def main_once(args: argparse.Namespace) -> int:
     global _jitter_done
     _jitter_done = False  # one random wait per poll, before the first post attempt
     session = os.getenv("WAHA_SESSION", "default")
+    # 2026-12-28 kullanici: "her yerden simdilik haber durumunu durdur"; dosya silinince paylasim surer
+    if not args.dry_run and os.path.exists(os.getenv("PAUSE_FILE", "/state/DURDUR")):
+        log("paused by the user (DURDUR); nothing is posted")
+        return 0
     if args.dry_run:
         h = {}
     else:

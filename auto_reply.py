@@ -885,6 +885,8 @@ def _agent_reply(history, name=None, n=""):
         "onlardan hic bahsetme. "
         # 2026-12-21 kullanici: Hermes cikartmadaki maymunu gonderen kisi sandi ("Telefonu elinden dusureceksin")
         "MEDYA KURALI: [cikartma: ...]/[fotograf: ...]/[video: ...] icindeki insan, hayvan ya da karakter mesaji yazan kisi DEGILDIR; "
+        # 2026-12-28 kullanici: cikartmadaki sazda "Mamo" yaziyordu, Claw kardesine "Mamo" dedi
+        "resimdeki yazi ya da isim de kisinin adi DEGILDIR, ona o isimle seslenme; "
         "kisi o gorseli sana gonderdi. Gorseldekine 'sen' diye hitap etme, gorseldekinin yaptigini kisiye mal etme; "
         "cikartmanin anlattigi duyguya/sakaya kisa ve dogal tepki ver. "
         # 2026-12-21 kullanici: "sesli cikartmalari video zanniyor"
@@ -1044,6 +1046,13 @@ _TR_DENETIM = (
 TR_DENETIM_MODELLER = ("gemini-3.1-flash-lite", "gemini-3.1-flash-lite-preview", "gemini-3.5-flash-lite")
 
 
+def _ayni_soz(a, b):
+    """Iki kisa cumle hemen hemen ayni mi (isaret, emoji, noktalama sayilmaz)."""
+    from difflib import SequenceMatcher
+    a, b = (" ".join(_re.findall(r"[^\W\d_]+", _kucuk(x or ""))) for x in (a, b))
+    return bool(a and b) and SequenceMatcher(None, a, b).ratio() >= 0.85
+
+
 def turkce_denetle(t, history, name=None):
     """2026-12-24 kullanici: Claw 'emin olayım mıyım' yazdi ("bazı cümleleri yanlış kuruyor"). Ajanlar en hizli modelle yazdigi icin
     Turkcesi zayif model one gecebiliyor; gondermeden once ~1 sn'lik denetim. Supheli ya da gec kalan sonucta asil metin gider."""
@@ -1063,6 +1072,10 @@ def turkce_denetle(t, history, name=None):
     if getattr(history, "kime", "") == "olcay":      # 2026-12-25: denetim, "Olcay gorunce cevap verir" cumlesini yine Olcay'in agzina ceviriyordu
         kural += (" EN ONEMLI KURAL: taslağı yazan BEN, hesap sahibinin yapay zekâ asistanıdır; taslakta hesap sahibinden üçüncü kişi olarak söz edilmesi "
                   "('Olcay görünce cevap verir' gibi) DOĞRUDUR, birinci ağza çevirme. Asistan sözü kendi üstüne alıyorsa düzelt." + kime_kurali(history, name))
+    # 2026-12-28 kullanici ekrani: Claw her seferinde farkli yazmis, denetim ucunu de "Hayırdır, ne oldu ki? 😂" yapmisti
+    eski = [_re.sub(r"\[[^\]]*\]", " ", x or "").strip() for w, x in history[-14:] if w != "them" and x][-6:]
+    if eski:
+        kural += " BEN'in önceki sözlerini kopyalama, aynı cümleyi yeniden yazma: karşı tarafın SON sözüne uyan, yeni bir cümle olsun."
     msgs = [{"role": "system", "content": _TR_DENETIM + kural}, {"role": "user", "content": f"SOHBET:\n{son}\n\nTASLAK: {g}"}]
     t0 = time.time()
     zincir = {it[2]: it for it in reversed(model_chain())}
@@ -1079,6 +1092,11 @@ def turkce_denetle(t, history, name=None):
                 or (not set(rakam(y)) <= set(rakam(g)) if kural else rakam(y) != rakam(g)) or hata_metni(y)
                 or bozuk_metin(y) or _ingilizce(y) or "KARŞI TARAF" in y or "TASLAK" in y):
             return t
+        if y != g and any(_ayni_soz(y, x) for x in eski):
+            log(f"turkce denetim eski sozu tekrarladi, yeniden isteniyor ({m}): {y[:60]!r}")
+            msgs = msgs[:2] + [{"role": "assistant", "content": y},
+                               {"role": "user", "content": "Bunu az önce yazdın. Karşı tarafın son sözüne uyan, BAŞKA kısa ve doğal bir cümle yaz. Yalnız cümleyi yaz."}]
+            continue
         if y != g:
             log(f"turkce denetim duzeltti ({m}, {time.time() - t0:.1f} sn): {g[:90]!r} -> {y[:90]!r}")
         return onek + y

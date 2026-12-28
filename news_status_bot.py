@@ -2813,7 +2813,8 @@ SPECIAL_DAY_TEXT = {
     "cukurca": ("19 Ekim 2011 Çukurca", "Şehitlerimizi Rahmet ve Minnetle Anıyoruz", "anma",
      "19 Ekim 2011'de Hakkari Çukurca'daki terör saldırılarında şehit olan 24 askerimizi rahmet ve minnetle anıyorum. Ruhları şad olsun."),
 }
-SPECIAL_DAY_THEMES = {  # top colour, bottom colour, accent
+SPECIAL_DAY_THEMES = {
+    "gs": ((168, 20, 40), (92, 8, 24), (253, 185, 18)),  # top colour, bottom colour, accent
     "din": ((10, 72, 56), (4, 30, 26), (224, 184, 92)),
     "milli": ((200, 16, 46), (110, 6, 22), (255, 255, 255)),
     "anma": ((40, 40, 44), (8, 8, 10), (210, 210, 210)),
@@ -2821,7 +2822,8 @@ SPECIAL_DAY_THEMES = {  # top colour, bottom colour, accent
 }
 
 
-SPECIAL_DAY_SHORT = {  # first caption line (user: "altına kandiliniz kutlu olsun yazarsın")
+SPECIAL_DAY_SHORT = {
+    "mac": "Bugün maç günü 🦁💛❤️",  # first caption line (user: "altına kandiliniz kutlu olsun yazarsın")
     "cuma": "Hayırlı Cumalar 🕌", "regaip": "Kandiliniz kutlu olsun 🌙", "mirac": "Kandiliniz kutlu olsun 🌙", "berat": "Kandiliniz kutlu olsun 🌙",
     "mevlid": "Kandiliniz kutlu olsun 🌙", "kadir": "Kadir Geceniz kutlu olsun 🌙", "uc_aylar": "Üç aylarınız hayırlı olsun 🌙",
     "ramazan": "Hayırlı Ramazanlar 🌙", "ramazan_bayrami": "Bayramınız kutlu olsun 🌙", "kurban_bayrami": "Bayramınız kutlu olsun 🌙",
@@ -3158,6 +3160,56 @@ def is_explosion_news(story: "Story") -> bool:
     return bool(EXPLOSION_RE.search(text)) and not EXPLOSION_SKIP_RE.search(text) and is_turkish(story)
 
 
+MATCH_CUPS = {"Super Lig": "Süper Lig", "Super Cup": "Süper Kupa", "Cup": "Türkiye Kupası",
+              "Champions League": "Şampiyonlar Ligi", "Europa League": "Avrupa Ligi"}
+_match_calendar = {"day": None, "text": ""}
+
+
+def match_on(day: dt.date) -> tuple[dt.datetime, str, str] | None:
+    """Galatasaray's match on a day (Turkey time): kick-off, teams, competition. User 2026-12-29: match days are
+    posted like the special days. The calendar link is personal, so it lives in the state folder, not here."""
+    folder = os.path.dirname(_special_state_path())
+    copy = os.path.join(folder, "mac-takvim.ics")
+    today = dt.date.today()
+    if _match_calendar["day"] != today:
+        try:
+            with open(os.path.join(folder, "mac-takvim.txt"), encoding="utf-8") as file:
+                link = file.read().strip()
+        except OSError:
+            return None
+        try:
+            reply = requests.get(link, timeout=20)
+            reply.raise_for_status()
+            text = reply.content.decode("utf-8")
+            if "BEGIN:VEVENT" not in text:
+                raise ValueError("empty calendar")
+            _match_calendar.update(day=today, text=text)
+            with open(copy, "w", encoding="utf-8") as file:
+                file.write(text)
+        except (requests.RequestException, ValueError, OSError) as exc:
+            log(f"match calendar not refreshed ({type(exc).__name__}), using the last copy")
+            try:
+                with open(copy, encoding="utf-8") as file:
+                    _match_calendar["text"] = file.read()
+            except OSError:
+                return None
+    return parse_match(_match_calendar["text"], day)
+
+
+def parse_match(text: str, day: dt.date) -> tuple[dt.datetime, str, str] | None:
+    for event in re.sub(r"\r?\n[ \t]", "", text).split("BEGIN:VEVENT")[1:]:
+        start = re.search(r"^DTSTART[^:\n]*:(\d{8}T\d{6})Z", event, re.M)
+        teams = re.search(r"^SUMMARY[^:\n]*:(.+)$", event, re.M)
+        if not start or not teams or re.search(r"^STATUS:CANCELLED|^SUMMARY.*(?:cancel|postpone|iptal|ertelen)", event, re.M | re.I):
+            continue
+        when = dt.datetime.strptime(start[1], "%Y%m%dT%H%M%S").replace(tzinfo=dt.timezone.utc).astimezone(TR_TZ)
+        if when.date() == day:
+            cup = re.search(r"Turnuva: ([^\\\r\n]+)", event)
+            name = cup[1].strip() if cup else ""
+            return when, teams[1].strip().replace("\\", ""), MATCH_CUPS.get(name, name)
+    return None
+
+
 def special_days_on(day: dt.date) -> list[str]:
     """Greetings due on a day (Turkey date), religious ones first."""
     keys = []
@@ -3256,7 +3308,14 @@ def post_special_day(session: str, h: dict[str, str], now: dt.datetime | None = 
     except (OSError, ValueError):
         done = {}
     posted_any = False
-    for key in special_days_on(now.date()):
+    keys = special_days_on(now.date())
+    match = match_on(now.date())
+    if match and match[0] - dt.timedelta(hours=2) <= now < match[0]:  # user 2026-12-29: two hours before, never at midnight
+        when, teams, cup = match
+        SPECIAL_DAY_TEXT["mac"] = ("Maç Günü", f"{teams} {when:%H.%M}", "gs",
+                                   f"⚽ {teams}\n" + (f"🏆 {cup}\n" if cup else "") + f"🕗 Saat {when:%H.%M}\n\nBaşarılar Galatasaray!")
+        keys.insert(0, "mac")
+    for key in keys:
         mark = f"{now.date().isoformat()}:{key}"
         if mark in done:
             continue
@@ -3271,7 +3330,7 @@ def post_special_day(session: str, h: dict[str, str], now: dt.datetime | None = 
             # kullanicinin koydugu resim (/state/ozel-gun/<gun>.jpg), yoksa kendi kartimiz
             found = own_day_image(key)
             # 2026-12-29 denemesi: "Mekke'nin Fethi" aramasi bir memurun fotografini getirdi; eklenen gunler hep kendi kartimizla
-            if not found and SPECIAL_DAY_TEXT[key][2] not in ("anma", "milli") and key not in EXTRA_DAYS.values():
+            if not found and SPECIAL_DAY_TEXT[key][2] not in ("anma", "milli", "gs") and key not in EXTRA_DAYS.values():
                 found = internet_greeting_image(key) if os.getenv("SPECIAL_DAY_WEB_IMAGES", "true").lower() == "true" else None
             card = make_special_day_card(key) if not found else None
             recipients = excluded_recipients(session, h)

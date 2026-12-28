@@ -2630,6 +2630,31 @@ FIXED_DAYS = {
     "09-08": "igdir",
     "10-19": "cukurca",
 }
+# 2026-12-29 kullanici: "Sen dini gunler, Turki onemli gunleri bilirsin, sana soylememe gerek yok". Ayni gun FIXED_DAYS'te
+# baska bir gun de olabilir, ikisi de paylasilir (user 2026-12-13: every greeting due today goes out)
+EXTRA_DAYS = {
+    "01-01": "mekke_fethi",
+    "01-05": "adana_kurtulus",
+    "01-20": "kara_ocak",
+    "02-26": "hocali",
+    "03-21": "nevruz",
+    "04-29": "kutul_amare",
+    "05-06": "hidirellez",
+    "05-18": "kirim_surgun",
+    "05-28": "azerbaycan",
+    "05-29": "istanbul_fethi",
+    "08-26": "malazgirt",
+    "09-13": "sakarya",
+    "09-26": "dil_bayrami",
+    "09-27": "preveze",
+    "10-03": "turk_dunyasi",
+    "10-13": "ankara_baskent",
+    "11-08": "karabag",
+    "11-15": "kktc",
+    "12-17": "seb_i_arus",
+    "12-27": "mehmet_akif",
+}
+ASURE_DAYS = {"2027-06-15", "2028-06-03"}  # 10 Muharrem
 # Kullanici: "sehit olarak polis ve asker olsun", sonra "ogretmen savci da ekleyebilirsin"
 MARTYR_DAYS = {"sarikamis", "fethi_sekin", "idlib", "bingol", "kibris", "eren_bulbul", "aktutun",
                "daglica", "c130", "besiktas", "kayseri", "aybuke_yalcin", "kiraz",
@@ -2654,6 +2679,49 @@ SPECIAL_DAY_TEXT = {
     "mevlid": ("Mevlid Kandiliniz", "Mübarek Olsun", "din",
                "Mevlid Kandiliniz mübarek olsun. Peygamber Efendimizin doğum gecesinin ülkemize ve tüm insanlığa hayırlar "
                "getirmesini dilerim. Dualarınız kabul olsun."),
+    "mekke_fethi": ("Mekke'nin Fethi", "Kutlu Olsun", "din",
+                    "Mekke'nin fethi kutlu olsun. Peygamber Efendimizin affediciliğini, merhametini ve adaletini örnek alan "
+                    "bir ömür dilerim."),
+    "adana_kurtulus": ("Adana'nın Kurtuluşu", "5 Ocak Kutlu Olsun", "milli",
+        "Adana'mızın düşman işgalinden kurtuluşunun yıl dönümü kutlu olsun. Bu şehri canı pahasına savunan kahramanlarımızı rahmet ve minnetle anıyorum."),
+    "kara_ocak": ("20 Ocak", "Kara Ocak Şehitleri", "anma",
+        "20 Ocak 1990'da Bakü'de şehit edilen Azerbaycanlı kardeşlerimizi rahmetle anıyorum. Acınız acımızdır."),
+    "hocali": ("Hocalı", "Unutmadık, Unutmayacağız", "anma",
+        "26 Şubat 1992'de Hocalı'da katledilen Azerbaycanlı kardeşlerimizi rahmetle anıyorum. Mekânları cennet olsun."),
+    "nevruz": ("Nevruz Bayramı", "Kutlu Olsun", "ozel",
+        "Türk dünyasının ortak bayramı Nevruz kutlu olsun. Baharın bereketi, birliği ve kardeşliği hepimizin olsun."),
+    "kutul_amare": ("Kut'ül Amare Zaferi", "29 Nisan Kutlu Olsun", "milli",
+        "Kut'ül Amare Zaferi'nin yıl dönümü kutlu olsun. Kahraman ecdadımızı rahmet ve minnetle anıyorum."),
+    "hidirellez": ("Hıdırellez", "Kutlu Olsun", "ozel",
+        "Hıdırellez'iniz kutlu olsun. Bahar hepimize sağlık, bereket ve güzel haberler getirsin."),
+    "kirim_surgun": ("18 Mayıs", "Kırım Tatar Sürgünü", "anma",
+        "18 Mayıs 1944'te vatanlarından sürülen Kırım Tatarı kardeşlerimizi, sürgün yollarında hayatını kaybedenleri rahmetle anıyorum."),
+    "azerbaycan": ("Azerbaycan", "Bağımsızlık Günü Kutlu Olsun", "milli",
+        "Can Azerbaycan'ın Bağımsızlık Günü kutlu olsun. Tek millet, iki devlet."),
+    "istanbul_fethi": ("İstanbul'un Fethi", "29 Mayıs Kutlu Olsun", "milli",
+        "İstanbul'un fethinin yıl dönümü kutlu olsun. Fatih Sultan Mehmet Han'ı ve kahraman ordusunu rahmet ve minnetle anıyorum."),
+    "malazgirt": ("Malazgirt Zaferi", "ve Büyük Taarruz", "milli",
+        "26 Ağustos: 1071 Malazgirt Zaferi'nin ve 1922 Büyük Taarruz'un yıl dönümü kutlu olsun. Bu vatanı bize yurt yapan bütün kahramanlarımızı rahmetle anıyorum."),
+    "sakarya": ("Sakarya Zaferi", "13 Eylül Kutlu Olsun", "milli",
+        "Sakarya Meydan Muharebesi'nin zaferle bitişinin yıl dönümü kutlu olsun. Şehitlerimizi ve gazilerimizi rahmet ve minnetle anıyorum."),
+    "dil_bayrami": ("Türk Dil Bayramı", "26 Eylül Kutlu Olsun", "milli",
+        "Türk Dil Bayramı kutlu olsun. Güzel Türkçemize sahip çıkalım."),
+    "preveze": ("Preveze Deniz Zaferi", "ve Deniz Kuvvetleri Günü", "milli",
+        "Preveze Deniz Zaferi'nin yıl dönümü ve Deniz Kuvvetleri Günü kutlu olsun. Barbaros Hayreddin Paşa'yı ve bütün denizcilerimizi rahmet ve minnetle anıyorum."),
+    "turk_dunyasi": ("Türk Dünyası", "İşbirliği Günü Kutlu Olsun", "milli",
+        "3 Ekim Türk Dünyası İşbirliği Günü kutlu olsun. Dilde, fikirde, işte birlik."),
+    "ankara_baskent": ("Ankara'nın Başkent Oluşu", "13 Ekim Kutlu Olsun", "milli",
+        "Ankara'nın başkent oluşunun yıl dönümü kutlu olsun."),
+    "karabag": ("Karabağ Zaferi", "8 Kasım Kutlu Olsun", "milli",
+        "Can Azerbaycan'ın Karabağ Zafer Günü kutlu olsun. Şehitleri rahmetle anıyorum. Karabağ Azerbaycan'dır."),
+    "kktc": ("Kuzey Kıbrıs", "Türk Cumhuriyeti'nin Kuruluşu Kutlu Olsun", "milli",
+        "Kuzey Kıbrıs Türk Cumhuriyeti'nin kuruluş yıl dönümü kutlu olsun. Kıbrıs şehitlerimizi ve gazilerimizi rahmet ve minnetle anıyorum."),
+    "seb_i_arus": ("Şeb-i Arus", "Hz. Mevlâna'yı Anma", "din",
+        "Hz. Mevlâna'yı vuslatının yıl dönümünde, Şeb-i Arus'ta rahmetle anıyorum. Sevgisi ve hoşgörüsü yolumuzu aydınlatsın."),
+    "mehmet_akif": ("Mehmet Âkif Ersoy", "Rahmetle Anıyoruz", "anma",
+        "İstiklal Marşımızın şairi Mehmet Âkif Ersoy'u vefatının yıl dönümünde rahmet ve minnetle anıyorum. Ruhu şad olsun."),
+    "asure": ("Aşure Gününüz", "Mübarek Olsun", "din",
+        "Aşure gününüz mübarek olsun. Kerbela'da şehit edilen Hz. Hüseyin Efendimizi ve yanındakileri rahmetle anıyorum. Birliğimiz ve bereketimiz daim olsun."),
     "uc_aylar": ("Üç Aylarınız", "Hayırlı Olsun", "din",
                  "Üç aylarınız hayırlı olsun. Recep, Şaban ve Ramazan aylarının hepimize sağlık, huzur ve bereket getirmesini "
                  "dilerim. Allah bu ayları idrak etmeyi nasip etsin."),
@@ -2802,7 +2870,26 @@ SPECIAL_DAY_SHORT = {  # first caption line (user: "altına kandiliniz kutlu ols
     "cuma": "Hayırlı Cumalar 🕌", "regaip": "Kandiliniz kutlu olsun 🌙", "mirac": "Kandiliniz kutlu olsun 🌙", "berat": "Kandiliniz kutlu olsun 🌙",
     "mevlid": "Kandiliniz kutlu olsun 🌙", "kadir": "Kadir Geceniz kutlu olsun 🌙", "uc_aylar": "Üç aylarınız hayırlı olsun 🌙",
     "ramazan": "Hayırlı Ramazanlar 🌙", "ramazan_bayrami": "Bayramınız kutlu olsun 🌙", "kurban_bayrami": "Bayramınız kutlu olsun 🌙",
-    "hicri_yilbasi": "Hicri yeni yılınız kutlu olsun 🌙", "canakkale": "🇹🇷 Rahmetle anıyoruz", "15_temmuz": "🇹🇷 Rahmetle anıyoruz",
+    "hicri_yilbasi": "Hicri yeni yılınız kutlu olsun 🌙", "mekke_fethi": "Mekke'nin fethi kutlu olsun 🕋", "asure": "Aşure gününüz mübarek olsun 🌙",
+    "adana_kurtulus": "Adana'mızın kurtuluşu kutlu olsun 🇹🇷",
+    "kara_ocak": "🇹🇷🇦🇿 Rahmetle anıyoruz",
+    "hocali": "🇹🇷🇦🇿 Rahmetle anıyoruz",
+    "nevruz": "Nevruz Bayramınız kutlu olsun 🌷",
+    "kutul_amare": "Kut'ül Amare Zaferi kutlu olsun 🇹🇷",
+    "hidirellez": "Hıdırellez'iniz kutlu olsun 🌿",
+    "kirim_surgun": "Rahmetle anıyoruz",
+    "azerbaycan": "🇹🇷🇦🇿 Can Azerbaycan'ın Bağımsızlık Günü kutlu olsun",
+    "istanbul_fethi": "İstanbul'un fethi kutlu olsun 🇹🇷",
+    "malazgirt": "Malazgirt Zaferi ve Büyük Taarruz kutlu olsun 🇹🇷",
+    "sakarya": "Sakarya Zaferi kutlu olsun 🇹🇷",
+    "dil_bayrami": "Türk Dil Bayramı kutlu olsun 🇹🇷",
+    "preveze": "Preveze Deniz Zaferi kutlu olsun ⚓🇹🇷",
+    "turk_dunyasi": "Türk Dünyası İşbirliği Günü kutlu olsun 🇹🇷",
+    "ankara_baskent": "Ankara'nın başkent oluşu kutlu olsun 🇹🇷",
+    "karabag": "🇹🇷🇦🇿 Karabağ Zaferi kutlu olsun",
+    "kktc": "KKTC'nin kuruluş yıl dönümü kutlu olsun 🇹🇷",
+    "seb_i_arus": "Şeb-i Arus 🕊️",
+    "mehmet_akif": "🇹🇷 Rahmetle anıyoruz", "canakkale": "🇹🇷 Rahmetle anıyoruz", "15_temmuz": "🇹🇷 Rahmetle anıyoruz",
     "10_kasim": "🇹🇷 Saygıyla anıyoruz", "istiklal_marsi": "🇹🇷 Rahmetle anıyoruz",
     **{key: "🇹🇷 Rahmet ve minnetle anıyoruz" for key in MARTYR_DAYS},
 }
@@ -3137,6 +3224,10 @@ def special_days_on(day: dt.date) -> list[str]:
         keys.append(RELIGIOUS_DAYS[day.isoformat()])
     if day.weekday() == 4:  # user 2026-12-10: every Friday "Hayırlı Cumalar" with a religious picture
         keys.append("cuma")
+    if day.isoformat() in ASURE_DAYS:
+        keys.append("asure")
+    if day.strftime("%m-%d") in EXTRA_DAYS:
+        keys.append(EXTRA_DAYS[day.strftime("%m-%d")])
     if day.strftime("%m-%d") in FIXED_DAYS:
         keys.append(FIXED_DAYS[day.strftime("%m-%d")])
     if day == _nth_sunday(day.year, 5, 2):
@@ -3240,7 +3331,8 @@ def post_special_day(session: str, h: dict[str, str], now: dt.datetime | None = 
             # Sehit gunlerinde internet aramasi siyasetci fotografi getiriyordu (2026-12-22 denemesi): once
             # kullanicinin koydugu resim (/state/ozel-gun/<gun>.jpg), yoksa kendi kartimiz
             found = own_day_image(key)
-            if not found and SPECIAL_DAY_TEXT[key][2] not in ("anma", "milli"):
+            # 2026-12-29 denemesi: "Mekke'nin Fethi" aramasi bir memurun fotografini getirdi; eklenen gunler hep kendi kartimizla
+            if not found and SPECIAL_DAY_TEXT[key][2] not in ("anma", "milli") and key not in {*EXTRA_DAYS.values(), "asure"}:
                 found = internet_greeting_image(key) if os.getenv("SPECIAL_DAY_WEB_IMAGES", "true").lower() == "true" else None
             card = make_special_day_card(key) if not found else None
             recipients = excluded_recipients(session, h)
@@ -3308,10 +3400,6 @@ def main_once(args: argparse.Namespace) -> int:
     global _jitter_done
     _jitter_done = False  # one random wait per poll, before the first post attempt
     session = os.getenv("WAHA_SESSION", "default")
-    # 2026-12-28 kullanici: "her yerden simdilik haber durumunu durdur"; dosya silinince paylasim surer
-    if not args.dry_run and os.path.exists(os.getenv("PAUSE_FILE", "/state/DURDUR")):
-        log("paused by the user (DURDUR); nothing is posted")
-        return 0
     if args.dry_run:
         h = {}
     else:
@@ -3323,6 +3411,16 @@ def main_once(args: argparse.Namespace) -> int:
             ensure_session(session, h)
         except Exception as exc:
             log(f"WhatsApp session not ready; skipping this poll ({exc})")
+            return 0
+        # 2026-12-28 kullanici: "her yerden simdilik haber durumunu durdur"; dosya silinince haber surer.
+        # 2026-12-29 kullanici: "Bunlari paylasacaksin iste": ozel gunler durdurmada da paylasilir
+        if os.path.exists(os.getenv("PAUSE_FILE", "/state/DURDUR")):
+            log("news paused by the user (DURDUR); only special days are posted")
+            if my_turn(last_post_from_state(os.getenv("POSTED_URLS_FILE", "/state/posted-urls.json"))):
+                try:
+                    post_special_day(session, h)
+                except Exception as exc:
+                    log(f"special-day greeting failed; trying again next poll ({type(exc).__name__}: {exc})")
             return 0
     feed_urls = get_feed_urls() if not args.feeds_file else None
     if args.feeds_file and os.path.exists(args.feeds_file):

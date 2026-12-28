@@ -2640,7 +2640,6 @@ EXTRA_DAYS = {
     "08-26": "malazgirt",
     "11-15": "kktc",
 }
-ASURE_DAYS = {"2027-06-15", "2028-06-03"}  # 10 Muharrem
 # Kullanici: "sehit olarak polis ve asker olsun", sonra "ogretmen savci da ekleyebilirsin"
 MARTYR_DAYS = {"sarikamis", "fethi_sekin", "idlib", "bingol", "kibris", "eren_bulbul", "aktutun",
                "daglica", "c130", "besiktas", "kayseri", "aybuke_yalcin", "kiraz",
@@ -2678,8 +2677,6 @@ SPECIAL_DAY_TEXT = {
         "26 Ağustos: 1071 Malazgirt Zaferi'nin ve 1922 Büyük Taarruz'un yıl dönümü kutlu olsun. Bu vatanı bize yurt yapan bütün kahramanlarımızı rahmetle anıyorum."),
     "kktc": ("Kuzey Kıbrıs", "Türk Cumhuriyeti'nin Kuruluşu Kutlu Olsun", "milli",
         "Kuzey Kıbrıs Türk Cumhuriyeti'nin kuruluş yıl dönümü kutlu olsun. Kıbrıs şehitlerimizi ve gazilerimizi rahmet ve minnetle anıyorum."),
-    "asure": ("Aşure Gününüz", "Mübarek Olsun", "din",
-        "Aşure gününüz mübarek olsun. Kerbela'da şehit edilen Hz. Hüseyin Efendimizi ve yanındakileri rahmetle anıyorum. Birliğimiz ve bereketimiz daim olsun."),
     "uc_aylar": ("Üç Aylarınız", "Hayırlı Olsun", "din",
                  "Üç aylarınız hayırlı olsun. Recep, Şaban ve Ramazan aylarının hepimize sağlık, huzur ve bereket getirmesini "
                  "dilerim. Allah bu ayları idrak etmeyi nasip etsin."),
@@ -2828,7 +2825,7 @@ SPECIAL_DAY_SHORT = {  # first caption line (user: "altına kandiliniz kutlu ols
     "cuma": "Hayırlı Cumalar 🕌", "regaip": "Kandiliniz kutlu olsun 🌙", "mirac": "Kandiliniz kutlu olsun 🌙", "berat": "Kandiliniz kutlu olsun 🌙",
     "mevlid": "Kandiliniz kutlu olsun 🌙", "kadir": "Kadir Geceniz kutlu olsun 🌙", "uc_aylar": "Üç aylarınız hayırlı olsun 🌙",
     "ramazan": "Hayırlı Ramazanlar 🌙", "ramazan_bayrami": "Bayramınız kutlu olsun 🌙", "kurban_bayrami": "Bayramınız kutlu olsun 🌙",
-    "hicri_yilbasi": "Hicri yeni yılınız kutlu olsun 🌙", "mekke_fethi": "Mekke'nin fethi kutlu olsun 🕋", "asure": "Aşure gününüz mübarek olsun 🌙",
+    "hicri_yilbasi": "Hicri yeni yılınız kutlu olsun 🌙", "mekke_fethi": "Mekke'nin fethi kutlu olsun 🕋",
     "adana_kurtulus": "Adana'mızın kurtuluşu kutlu olsun 🇹🇷",
     "nevruz": "Nevruz Bayramınız kutlu olsun 🌷",
     "istanbul_fethi": "İstanbul'un fethi kutlu olsun 🇹🇷",
@@ -3168,8 +3165,6 @@ def special_days_on(day: dt.date) -> list[str]:
         keys.append(RELIGIOUS_DAYS[day.isoformat()])
     if day.weekday() == 4:  # user 2026-12-10: every Friday "Hayırlı Cumalar" with a religious picture
         keys.append("cuma")
-    if day.isoformat() in ASURE_DAYS:
-        keys.append("asure")
     if day.strftime("%m-%d") in EXTRA_DAYS:
         keys.append(EXTRA_DAYS[day.strftime("%m-%d")])
     if day.strftime("%m-%d") in FIXED_DAYS:
@@ -3276,7 +3271,7 @@ def post_special_day(session: str, h: dict[str, str], now: dt.datetime | None = 
             # kullanicinin koydugu resim (/state/ozel-gun/<gun>.jpg), yoksa kendi kartimiz
             found = own_day_image(key)
             # 2026-12-29 denemesi: "Mekke'nin Fethi" aramasi bir memurun fotografini getirdi; eklenen gunler hep kendi kartimizla
-            if not found and SPECIAL_DAY_TEXT[key][2] not in ("anma", "milli") and key not in {*EXTRA_DAYS.values(), "asure"}:
+            if not found and SPECIAL_DAY_TEXT[key][2] not in ("anma", "milli") and key not in EXTRA_DAYS.values():
                 found = internet_greeting_image(key) if os.getenv("SPECIAL_DAY_WEB_IMAGES", "true").lower() == "true" else None
             card = make_special_day_card(key) if not found else None
             recipients = excluded_recipients(session, h)

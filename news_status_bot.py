@@ -3167,11 +3167,16 @@ def is_explosion_news(story: "Story") -> bool:
 
 MATCH_CUPS = {"Super Lig": "Süper Lig", "Super Cup": "Süper Kupa", "Cup": "Türkiye Kupası",
               "Champions League": "Şampiyonlar Ligi", "Europa League": "Avrupa Ligi"}
+# The calendar writes stadium names without Turkish letters
+STADIUM_WORDS = {"Rams Global Stadyumu": "RAMS Park", "Chobani Stadyumu Fenerbahce Sukru Saracoglu Spor Kompleksi": "Chobani Stadyumu",
+                 "Istanbul": "İstanbul", "Izmir": "İzmir", "Corum": "Çorum", "Sehir": "Şehir", "Diyarbakir": "Diyarbakır",
+                 "Basaksehir": "Başakşehir", "Erdogan": "Erdoğan", "Stadium": "Stadyumu", "Stadi": "Stadı", "Mayis": "Mayıs",
+                 "Caykur": "Çaykur", "Tupras": "Tüpraş", "Gursel": "Gürsel", "Athens": "Atina"}
 _match_calendar = {"day": None, "text": ""}
 
 
-def match_on(day: dt.date) -> tuple[dt.datetime, str, str] | None:
-    """Galatasaray's match on a day (Turkey time): kick-off, teams, competition. User 2026-12-29: match days are
+def match_on(day: dt.date) -> tuple[dt.datetime, str, str, str] | None:
+    """Galatasaray's match on a day (Turkey time): kick-off, teams, competition, stadium. User 2026-12-29: match days are
     posted like the special days. The calendar link is personal, so it lives in the state folder, not here."""
     folder = os.path.dirname(_special_state_path())
     copy = os.path.join(folder, "mac-takvim.ics")
@@ -3209,7 +3214,7 @@ def match_rival(teams: str) -> str:
     return "psg" if word == "paris" else word.removesuffix("spor") or word
 
 
-def parse_match(text: str, day: dt.date) -> tuple[dt.datetime, str, str] | None:
+def parse_match(text: str, day: dt.date) -> tuple[dt.datetime, str, str, str] | None:
     for event in re.sub(r"\r?\n[ \t]", "", text).split("BEGIN:VEVENT")[1:]:
         start = re.search(r"^DTSTART[^:\n]*:(\d{8}T\d{6})Z", event, re.M)
         teams = re.search(r"^SUMMARY[^:\n]*:(.+)$", event, re.M)
@@ -3219,7 +3224,11 @@ def parse_match(text: str, day: dt.date) -> tuple[dt.datetime, str, str] | None:
         if when.date() == day:
             cup = re.search(r"Turnuva: ([^\\\r\n]+)", event)
             name = cup[1].strip() if cup else ""
-            return when, teams[1].strip().replace("\\", ""), MATCH_CUPS.get(name, name)
+            place = re.search(r"^LOCATION[^:\n]*:(.+)$", event, re.M)
+            stadium = place[1].strip().replace("\\", "") if place else ""
+            for plain, turkish in STADIUM_WORDS.items():
+                stadium = re.sub(rf"\b{plain}\b", turkish, stadium)
+            return when, teams[1].strip().replace("\\", ""), MATCH_CUPS.get(name, name), stadium
     return None
 
 
@@ -3327,9 +3336,9 @@ def post_special_day(session: str, h: dict[str, str], now: dt.datetime | None = 
     keys = special_days_on(now.date())
     match = match_on(now.date())
     if match and match[0] - dt.timedelta(hours=2) <= now < match[0]:  # user 2026-12-29: two hours before, never at midnight
-        when, teams, cup = match
+        when, teams, cup, stadium = match
         SPECIAL_DAY_TEXT["mac"] = ("Maç Günü", f"{teams} {when:%H.%M}", "gs",
-                                   f"⚽ {teams}\n" + (f"🏆 {cup}\n" if cup else "") + f"🕗 Saat {when:%H.%M}\n\nBaşarılar Galatasaray!")
+                                   f"⚽ {teams}\n" + (f"🏆 {cup}\n" if cup else "") + f"🕗 Saat {when:%H.%M}\n" + (f"🏟️ {stadium}\n" if stadium else "") + "\nBaşarılar Galatasaray!")
         rival = match_rival(teams)
         SPECIAL_DAY_WORDS["mac"], SPECIAL_DAY_QUERY["mac"] = ["galatasaray", rival], f"{teams} maçı"
         keys.insert(0, "mac")

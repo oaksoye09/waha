@@ -2884,6 +2884,7 @@ def internet_greeting_image(key: str) -> tuple[bytes, str] | None:
     # Each result carries the picture (murl), its page (purl) and title (t); keep only pictures whose
     # address, page or title names the day (a brand logo for "cuma" came up on 2026-12-10)
     words = SPECIAL_DAY_WORDS.get(key) or [_ascii_fold(title.split()[0])]
+    named = all if key == "mac" else any  # a match picture must come from a story naming both teams
     urls = []
     for raw in re.findall(r'\bm="(\{.*?\})"', page):
         try:
@@ -2892,7 +2893,7 @@ def internet_greeting_image(key: str) -> tuple[bytes, str] | None:
             continue
         url = str(item.get("murl") or "")
         where = _ascii_fold(f"{url} {item.get('purl', '')} {item.get('t', '')}")
-        if url.startswith("http") and url not in urls and not is_adult(where) and not POLITICIAN_PICTURE_RE.search(where.replace("-", " ")) and any(word in where for word in words):
+        if url.startswith("http") and url not in urls and not is_adult(where) and not POLITICIAN_PICTURE_RE.search(where.replace("-", " ")) and any(word in where for word in words) and key != "mac":
             urls.append(url)
     # First choice (user's "internetten ... üzerinde söz yazan görsel"): the share picture of Turkish news
     # articles listing greeting messages for the day (Bing News RSS); Bing's image search often returns
@@ -2908,8 +2909,12 @@ def internet_greeting_image(key: str) -> tuple[bytes, str] | None:
             link = html.unescape((re.search(r"<link>(.*?)</link>", item, re.S) or [None, ""])[1])
             target = re.search(r"[?&]url=([^&]+)", link)
             article = requests.utils.unquote(target.group(1)) if target else link
-            if not any(word in _ascii_fold(f"{item_title} {article}") for word in words):
+            if not named(word in _ascii_fold(f"{item_title} {article}") for word in words):
                 continue
+            if key == "mac":  # last season's story of the same match shows the old squad or score
+                date = re.search(r"<pubDate>(.*?)</pubDate>", item)
+                if not date or time.time() - email.utils.parsedate_to_datetime(date[1]).timestamp() > 7 * 86400:
+                    continue
             if POLITICIAN_PICTURE_RE.search(_ascii_fold(f"{item_title} {article}").replace("-", " ")):
                 continue
             picture = page_image(article)
@@ -3196,6 +3201,14 @@ def match_on(day: dt.date) -> tuple[dt.datetime, str, str] | None:
     return parse_match(_match_calendar["text"], day)
 
 
+def match_rival(teams: str) -> str:
+    """The word Turkish news sites use for the other team: 'Gaziantep FK - Galatasaray' -> 'gaziantep'."""
+    name = next((team for team in teams.split(" - ") if "galatasaray" not in team.lower()), teams)
+    words = [w for w in _ascii_fold(name).split() if w not in ("fk", "fc", "sk", "cp", "as", "ac", "istanbul", "real")]
+    word = words[0] if words else _ascii_fold(name)
+    return "psg" if word == "paris" else word.removesuffix("spor") or word
+
+
 def parse_match(text: str, day: dt.date) -> tuple[dt.datetime, str, str] | None:
     for event in re.sub(r"\r?\n[ \t]", "", text).split("BEGIN:VEVENT")[1:]:
         start = re.search(r"^DTSTART[^:\n]*:(\d{8}T\d{6})Z", event, re.M)
@@ -3287,8 +3300,11 @@ def _special_state_path() -> str:
 
 def own_day_image(key: str) -> tuple[bytes, str] | None:
     """A picture the user supplied for this day, kept next to the state files."""
+    folder = os.path.join(os.path.dirname(_special_state_path()), "ozel-gun")
     try:
-        with open(os.path.join(os.path.dirname(_special_state_path()), "ozel-gun", f"{key}.jpg"), "rb") as file:
+        several = [name for name in os.listdir(folder) if re.fullmatch(rf"{key}-\d+\.jpg", name)]  # mac-1.jpg, mac-2.jpg ...
+        name = random.choice(several) if several else f"{key}.jpg"
+        with open(os.path.join(folder, name), "rb") as file:
             return file.read(), "image/jpeg"
     except OSError:
         return None
@@ -3314,6 +3330,8 @@ def post_special_day(session: str, h: dict[str, str], now: dt.datetime | None = 
         when, teams, cup = match
         SPECIAL_DAY_TEXT["mac"] = ("Maç Günü", f"{teams} {when:%H.%M}", "gs",
                                    f"⚽ {teams}\n" + (f"🏆 {cup}\n" if cup else "") + f"🕗 Saat {when:%H.%M}\n\nBaşarılar Galatasaray!")
+        rival = match_rival(teams)
+        SPECIAL_DAY_WORDS["mac"], SPECIAL_DAY_QUERY["mac"] = ["galatasaray", rival], f"{teams} maçı"
         keys.insert(0, "mac")
     for key in keys:
         mark = f"{now.date().isoformat()}:{key}"
@@ -3328,7 +3346,8 @@ def post_special_day(session: str, h: dict[str, str], now: dt.datetime | None = 
             caption = special_day_caption(key)
             # Sehit gunlerinde internet aramasi siyasetci fotografi getiriyordu (2026-12-22 denemesi): once
             # kullanicinin koydugu resim (/state/ozel-gun/<gun>.jpg), yoksa kendi kartimiz
-            found = own_day_image(key)
+            # Mac gunu: once haber sitelerindeki guncel mac resmi (user 2026-12-29), yoksa secilmis Galatasaray resimleri
+            found = (internet_greeting_image(key) if key == "mac" else None) or own_day_image(key)
             # 2026-12-29 denemesi: "Mekke'nin Fethi" aramasi bir memurun fotografini getirdi; eklenen gunler hep kendi kartimizla
             if not found and SPECIAL_DAY_TEXT[key][2] not in ("anma", "milli", "gs") and key not in EXTRA_DAYS.values():
                 found = internet_greeting_image(key) if os.getenv("SPECIAL_DAY_WEB_IMAGES", "true").lower() == "true" else None

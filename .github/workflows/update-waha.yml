@@ -40,7 +40,9 @@ jobs:
           echo "Triggered a Render deploy"
 
   fly:
-    if: github.repository == 'oaksoye09/waha'
+    # Kullanici 2026-12-30: "fly kalsin" (Fly fatura bilgisi istiyor). Geri acmak icin:
+    # gh variable set FLY_UPDATE --body true -R oaksoye09/waha
+    if: github.repository == 'oaksoye09/waha' && vars.FLY_UPDATE == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     concurrency:

@@ -2056,15 +2056,16 @@ _IFADE_KURAL = (
     "- Güzel haber, başarı, kutlama (sınavı geçti, iş buldu, bebek, doğum günü): 🎉 👏 🥳 💪\n"
     "- Teşekkür, övgü, 'eline sağlık', 'harikasın': 🙏 😊 🌹 ❤️\n"
     "- Dua, hayırlı cuma, kandil, bayram, hayır duası: 🤲 🌹 🕌\n"
-    "- Sevgi, özlem, hal hatır soran içten söz: ❤️ 🤗 🥰\n"
+    "- Sevgi, özlem, ilgi, iyi dilek, 'kendine dikkat et', 'iyiyim şükür', 'canım', 'balım', öpücüklü ya da kalpli her söz: ❤️ 🤗 🥰 (karşı taraf 😘 ya da ❤️ koyduysa mutlaka bırak)\n"
+    "- Paylaştığın haber ya da duruma verilen yorum, hak verme ('oh iyi olmuş', 'az bile', 'helal olsun'): 👍 👏 💯\n"
     "- Şaşırtıcı haber: 😮 😲\n"
     "- Üzücü haber, hastalık, vefat, dert: 😔 🤲 💐 (asla gülen ya da şakacı emoji değil)\n"
     "- Yemek, çay, gezi, manzara, hayvan gibi keyifli paylaşım: konusuna uyan emoji (☕ 😋 🌊 🐱)\n"
     "- Plan ya da iş için olumlu haber ('hallettim', 'geliyorum', 'tamamdır yaptım'): 👍 👌\n"
     "BIRAKILMAYACAK mesajlar: düz soru, bilgi, adres, saat, fiyat, sipariş, para, banka, kod, tek başına link, yalnız 'selam', 'ok', 'evet', 'hayır'; "
-    "tartışma, sitem (ör. 'hiç aramıyorsun', 'sana kırıldım', 'unuttun bizi': üzücü haber SAYILMAZ, ifade boş), kızgınlık, başkasını eleştiren söz, şiddet, siyaset, aile meselesi, ne demek istediği belli olmayan söz.\n"
-    "Hem duygu hem soru varsa duyguya bak ('hahaha çok iyi, sen naptın?' -> 😂). Emin değilsen bırakma.\n"
-    "Az önce ifade bırakıldıysa hemen ardından gelen benzer mesaja yeniden bırakma; insanlar her mesaja ifade koymaz. Aynı emojiyi üst üste kullanma. "
+    "tartışma, sitem (ör. 'hiç aramıyorsun', 'sana kırıldım', 'unuttun bizi': üzücü haber SAYILMAZ, ifade boş), sana ya da tanıdık birine kızgınlık, dedikodu, şiddet, siyaset, aile meselesi, ne demek istediği belli olmayan söz.\n"
+    "Hem duygu hem soru varsa duyguya bak ('hahaha çok iyi, sen naptın?' -> 😂). Sıcak, sevgi dolu ya da neşeli mesajda tereddüt etme, bırak; ancak duygusuz ya da belirsiz mesajda bırakma.\n"
+    "Az önce ifade bırakılmış olması engel değildir: yeni mesaj da ifadeyi hak ediyorsa yine bırak, yalnız başka bir emoji seç. Duygusuz mesajlara bırakma. "
     "Bütün emojiler serbest, yukarıdakiler yalnız örnek; anlama en çok uyan TEK emojiyi seç. Öpücük ve kalp gözlü emojiyi yalnız yakın olduğu belli kişiye. "
     "Göz deviren, küçümseyen, bıkkın emojiyi (🙄 😒 😑 gibi) yalnız karşı taraf açıkça şaka yaparken seç. "
     "'yazi': son mesaj konuşmayı kapatan kısa bir sözse ('tamam', 'eyvallah', 'hahaha', 'amin' gibi) ve ifade tek başına yetiyorsa false; diğer her durumda true. "
@@ -2136,6 +2137,8 @@ def ifade_sec(history, eski=(), kac=99):
         if e and aci and set(e) & _GULEN:
             log(f"ifade suzgece takildi {e} ({aci[0]})")   # bekci sayar
             e = ""
+        if not e:
+            log(f"ifade gerekmedi ({m.split('/')[-1]})")   # 2026-12-31: neden birakilmadigi kayitta gorunsun
         # 2026-12-25 kullanici: "Ben guldum zannederler": ifade tek basina gitmez, yaninda hep robot isaretli yazi olur
         return e, True
     log("ifade icin model cevap vermedi")
@@ -2251,6 +2254,8 @@ def wa_event(ev):
             log("ajan cevap vermedi; siradaki kopya cevaplayacak")
             return False
         hedefe_kadar_bekle(msgs)
+        if hz:
+            hz.join(4)   # 2026-12-31: yazi once biterse gec kalan ifade kayboluyordu
         # 2026-12-17 kullanici: cevap hazirlanirken (ajan ~1 dk) sen yazdiysan ya da baska kopya yazdiysa gonderme
         again = chat_messages(reply_to)
         last = max(again, key=lambda m: float(m.get("timestamp") or 0), default=None)

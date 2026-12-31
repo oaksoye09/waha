@@ -2693,7 +2693,8 @@ SPECIAL_DAY_TEXT = {
                       "Hicri yeni yılınız hayırlı olsun. Yeni yılın ülkemize ve tüm İslam âlemine barış, huzur ve bereket "
                       "getirmesini dilerim."),
     "yilbasi": ("Mutlu Yıllar", "Yeni yılınız kutlu olsun", "ozel",
-                "Yeni yılınız kutlu olsun. Yeni yılın size ve sevdiklerinize sağlık, mutluluk ve huzur getirmesini dilerim."),
+                "Yeni yıl ülkemize, milletimize ve bütün arkadaşlarıma sağlık, huzur, bereket ve bol bol güzel haber getirsin. "
+                "Kalbiniz ferah, sofranız bereketli, sevdikleriniz hep yanınızda olsun. Nice mutlu yıllara! 🇹🇷❤️"),
     "kadinlar": ("8 Mart", "Dünya Kadınlar Günü Kutlu Olsun", "ozel",
                  "Dünya Kadınlar Günü kutlu olsun. Hayatımıza değer katan tüm annelerimizin, kızlarımızın ve "
                  "kardeşlerimizin gününü kutlarım."),
@@ -2844,6 +2845,23 @@ SPECIAL_DAY_QUERY = {
     "ramazan": "Hoş geldin Ramazan resimli mesajlar", "ramazan_bayrami": "Ramazan Bayramı resimli mesajlar",
     "kurban_bayrami": "Kurban Bayramı resimli mesajlar", "hicri_yilbasi": "Hicri yılbaşı resimli mesajlar",
 }
+
+
+def new_year_card(year: int) -> tuple[bytes, str] | None:
+    """The fireworks photo in the state folder with the new year written on it (user 2026-12-31, every year)."""
+    try:
+        from io import BytesIO
+        from PIL import Image, ImageDraw
+        image = Image.open(os.path.join(os.path.dirname(_special_state_path()), "ozel-gun", "yilbasi-zemin.jpg")).convert("RGB")
+        draw = ImageDraw.Draw(image)
+        middle = image.width // 2
+        for text, y, size, colour in ((str(year), 230, 330, (255, 205, 90)), ("Mutlu Yıllar", 455, 104, (255, 255, 255))):
+            draw.text((middle, y), text, font=_card_font(size), fill=colour, anchor="mm", stroke_width=5, stroke_fill=(40, 15, 0))
+        output = BytesIO()
+        image.save(output, format="JPEG", quality=93)
+        return output.getvalue(), "image/jpeg"
+    except (ImportError, OSError):
+        return None
 
 
 def special_day_caption(key: str) -> str:
@@ -3334,6 +3352,8 @@ def post_special_day(session: str, h: dict[str, str], now: dt.datetime | None = 
         done = {}
     posted_any = False
     keys = special_days_on(now.date())
+    if "yilbasi" in keys:  # user 2026-12-31: the first thing shared at midnight
+        keys.insert(0, keys.pop(keys.index("yilbasi")))
     match = match_on(now.date())
     if match and match[0] - dt.timedelta(hours=2) <= now < match[0]:  # user 2026-12-29: two hours before, never at midnight
         when, teams, cup, stadium = match
@@ -3352,11 +3372,11 @@ def post_special_day(session: str, h: dict[str, str], now: dt.datetime | None = 
             log(f"special-day greeting {mark} already posted by the {reply[1].get('by')} bot")
             done[mark] = time.time()
         else:
-            caption = special_day_caption(key)
+            caption = f"🎉 Hoş geldin {now.year}! 🎉\n\n{caption}" if key == "yilbasi" else special_day_caption(key)
             # Sehit gunlerinde internet aramasi siyasetci fotografi getiriyordu (2026-12-22 denemesi): once
             # kullanicinin koydugu resim (/state/ozel-gun/<gun>.jpg), yoksa kendi kartimiz
             # Mac gunu: once haber sitelerindeki guncel mac resmi (user 2026-12-29), yoksa secilmis Galatasaray resimleri
-            found = (internet_greeting_image(key) if key == "mac" else None) or own_day_image(key)
+            found = (internet_greeting_image(key) if key == "mac" else new_year_card(now.year) if key == "yilbasi" else None) or own_day_image(key)
             # 2026-12-29 denemesi: "Mekke'nin Fethi" aramasi bir memurun fotografini getirdi; eklenen gunler hep kendi kartimizla
             if not found and SPECIAL_DAY_TEXT[key][2] not in ("anma", "milli", "gs") and key not in EXTRA_DAYS.values():
                 found = internet_greeting_image(key) if os.getenv("SPECIAL_DAY_WEB_IMAGES", "true").lower() == "true" else None

@@ -823,7 +823,9 @@ def _ingilizce_ister(history):
 
 def dusunce_ayikla(t, history=()):
     """2026-12-31: Claw, Ingilizce dusuncesini Turkce cevabin ustunde gonderdi; en son Ingilizce paragrafa kadar her sey atilir."""
-    t = _re.sub(r"(?is)<think>.*?</think>", "", t or "").strip()
+    t = _re.sub(r"(?is)<think(?:ing)?>.*?</think(?:ing)?>", "", t or "").strip()
+    if _re.search(r"(?i)</?think(?:ing)?>", t):
+        t = _re.split(r"(?i)</think(?:ing)?>", t)[-1] if _re.search(r"(?i)</think", t) else ""   # yarim kalan dusunce gonderilmez
     p = [x.strip() for x in _re.split(r"\n\s*\n", t) if x.strip()]
     if _ingilizce_ister(history):
         while len(p) > 1 and _DUSUNCE_BAS.match(p[0]):
@@ -2060,7 +2062,7 @@ _IFADE_KURAL = (
     "- Yemek, çay, gezi, manzara, hayvan gibi keyifli paylaşım: konusuna uyan emoji (☕ 😋 🌊 🐱)\n"
     "- Plan ya da iş için olumlu haber ('hallettim', 'geliyorum', 'tamamdır yaptım'): 👍 👌\n"
     "BIRAKILMAYACAK mesajlar: düz soru, bilgi, adres, saat, fiyat, sipariş, para, banka, kod, tek başına link, yalnız 'selam', 'ok', 'evet', 'hayır'; "
-    "tartışma, sitem, kızgınlık, başkasını eleştiren söz, şiddet, siyaset, aile meselesi, ne demek istediği belli olmayan söz.\n"
+    "tartışma, sitem (ör. 'hiç aramıyorsun', 'sana kırıldım', 'unuttun bizi': üzücü haber SAYILMAZ, ifade boş), kızgınlık, başkasını eleştiren söz, şiddet, siyaset, aile meselesi, ne demek istediği belli olmayan söz.\n"
     "Hem duygu hem soru varsa duyguya bak ('hahaha çok iyi, sen naptın?' -> 😂). Emin değilsen bırakma.\n"
     "Az önce ifade bırakıldıysa hemen ardından gelen benzer mesaja yeniden bırakma; insanlar her mesaja ifade koymaz. Aynı emojiyi üst üste kullanma. "
     "Bütün emojiler serbest, yukarıdakiler yalnız örnek; anlama en çok uyan TEK emojiyi seç. Öpücük ve kalp gözlü emojiyi yalnız yakın olduğu belli kişiye. "

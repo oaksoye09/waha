@@ -621,10 +621,12 @@ def _havalimani(g):
 
 
 def _hava_anahtar(ad):
-    try:
-        return (json.load(open(os.environ.get("AR_HAVA_ANAHTAR", "/run/keys/hava.json"), encoding="utf-8")).get(ad) or "").strip()
-    except Exception:
-        return ""
+    for p in (os.environ.get("AR_HAVA_ANAHTAR"), "/run/keys/hava.json", "/data/hava.json", os.path.expanduser("~/.autoreply-hermes/data/hava.json")):   # kart, sunucu docker, sunucu servis
+        try:
+            return (json.load(open(p, encoding="utf-8")).get(ad) or "").strip()
+        except Exception:
+            continue
+    return ""
 
 
 def _hj(u, **p):
@@ -682,12 +684,7 @@ def _hava_weatherbit(g, k):
 
 
 def _hava_foreca(g, k):
-    """Anahtar: hazir token ya da "kullanici:sifre"."""
-    if ":" in k:
-        u, w = k.split(":", 1)
-        r = urllib.request.Request("https://pfa.foreca.com/authorize/token?expire_hours=1", json.dumps({"user": u, "password": w}).encode(), {"Content-Type": "application/json"})
-        k = json.load(urllib.request.urlopen(r, timeout=7))["access_token"]
-    d = _hj(f"https://pfa.foreca.com/api/v1/forecast/daily/{g['longitude']},{g['latitude']}", periods=7, tempunit="C", token=k)["forecast"]
+    d = _hj(f"https://weatherapi.foreca.net/api/v1/forecast/daily/{g['longitude']},{g['latitude']}", periods=7, token=k)["forecast"]
     return "", [(x["date"], "", x["minTemp"], x["maxTemp"], x.get("precipProb")) for x in d]
 
 

@@ -804,20 +804,33 @@ def son_yazdiklari(history):
 _DUSUNCE_BAS = _re.compile(r"^\s*(the user|user is|user's|i should|i need|i will|i'll|let me|okay[,.]|ok[,.] so|so the|"
                           r"kullan[ıi]c[ıi][, ]|kullan[ıi]c[ıi]n[ıi]n)", _re.I)
 _EN = {"the", "is", "i", "should", "that", "they", "it", "to", "and", "user", "about", "me", "something", "like",
-       "they're", "it's", "i'm", "with", "this", "be", "a", "of", "acknowledge", "respond", "reply"}
+       "they're", "it's", "i'm", "with", "this", "be", "a", "of", "acknowledge", "respond", "reply",
+       "then", "said", "sent", "was", "were", "are", "have", "has", "my", "you", "your", "he", "she", "his", "her",
+       "in", "for", "from", "but", "not", "as", "so", "now", "very", "which", "what", "message", "keep", "responded"}
 
 
 def _ingilizce(s):
-    w = _re.findall(r"[a-zA-Z']+", s.lower())
+    s = _re.sub(r'"[^"\n]{0,200}"|“[^”\n]{0,200}”', " ", s)   # dusunce, sohbetten Turkce alinti yapinca oran dusuyordu (2026-12-31)
+    w = _re.findall(r"[^\W\d_]+(?:'[a-z]+)?", s.lower())
     return len(w) >= 6 and sum(x in _EN for x in w) / len(w) > 0.25
 
 
-def dusunce_ayikla(t):
+def _ingilizce_ister(history):
+    """Kisi Ingilizce yaziyor ya da ceviri istiyorsa Ingilizce cevap dogaldir."""
+    son = " ".join(x or "" for w, x in history[-6:] if w == "them")
+    return bool(_ingilizce(son) or _re.search(r"ingilizce|english|çevir|tercüme|\b(?:hello|hi|the|you|what|how)\b", _kucuk(son)))
+
+
+def dusunce_ayikla(t, history=()):
+    """2026-12-31: Claw, Ingilizce dusuncesini Turkce cevabin ustunde gonderdi; en son Ingilizce paragrafa kadar her sey atilir."""
     t = _re.sub(r"(?is)<think>.*?</think>", "", t or "").strip()
     p = [x.strip() for x in _re.split(r"\n\s*\n", t) if x.strip()]
-    while len(p) > 1 and (_DUSUNCE_BAS.match(p[0]) or _ingilizce(p[0])):
-        p.pop(0)
-    return "\n\n".join(p)
+    if _ingilizce_ister(history):
+        while len(p) > 1 and _DUSUNCE_BAS.match(p[0]):
+            p.pop(0)
+        return "\n\n".join(p)
+    son = max((n for n, x in enumerate(p[:-1]) if _DUSUNCE_BAS.match(x) or _ingilizce(x)), default=-1)
+    return "\n\n".join(p[son + 1:])
 
 
 # 2026-12-26: Hermes ve Claw Olcay'in ikinci beynini okuyor; baskasi sorunca kart/sunucu/not bilgisini anlatiyorlardi (denemede goruldu).
@@ -925,7 +938,7 @@ def _agent_reply(history, name=None, n=""):
     for deneme in range(3):
         try:
             with urllib.request.urlopen(urllib.request.Request(url, body, headers), timeout=sure) as r:
-                out = dusunce_ayikla(json.load(r)["choices"][0]["message"]["content"])
+                out = dusunce_ayikla(json.load(r)["choices"][0]["message"]["content"], history)
             # Kullanici 2026-12-15: ajanin hata mesaji ("rejected your API key", "HTTP 401"...) kisiye gitmesin.
             if hata_metni(out):
                 log(f"ajan hata metni dondurdu, gonderilmedi, tekrar deneniyor ({model}, {deneme + 1}/3): {out[:60]!r}")
@@ -963,6 +976,10 @@ def yabanci_harf(t, history):
     """2026-12-27: Claw'in zayif modeli Turkce cevabin icine Cince harf ve anlamsiz sozcuk karistirdi. Kisi o harflerle
     yazmadiysa ya da ceviri istemediyse boyle cevap atilir, oteki ajan yazar."""
     son = " ".join(x or "" for w, x in history[-6:] if w == "them")
+    if _ingilizce(t or "") and not _ingilizce_ister(history):
+        return True   # butunuyle Ingilizce cevap (2026-12-31)
+    if _re.search(r"[aeou]ı[^\W\d_]|ı[aeou]", _kucuk(t or "")):
+        return True   # Turkcede olmayan unlu dizisi: "çaırface" (2026-12-31)
     return bool(_YABANCI_HARF.search(t or "")) and not _YABANCI_HARF.search(son) \
         and not _re.search(r"rusça|çince|japonca|korece|hintçe|çevir|tercüme", _kucuk(son))
 

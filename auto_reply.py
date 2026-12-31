@@ -2120,11 +2120,12 @@ def ifade_sec(history, eski=(), kac=99):
         soz += "\n\nBu kişiye son bırakılan ifadeler (aynısını tekrarlama): " + " ".join(eski) + (" | sonuncusu bir önceki mesajına bırakıldı" if kac == 0 else "")
     zincir, t0 = {it[2]: it for it in reversed(model_chain())}, time.time()
     # Gemini siniri dolunca ifade hic secilmiyordu (2026-12-30): siniri ayri iki yedek
-    for m in (*TR_DENETIM_MODELLER, "@cf/mistralai/mistral-small-3.1-24b-instruct", "@cf/meta/llama-3.3-70b-instruct-fp8-fast"):
-        if m not in zincir or time.time() - t0 > 5:
+    # 2026-12-31: Gemini + Cloudflare birlikte dolunca da secilsin diye NVIDIA'dan iki model (~2 sn)
+    for m in (*TR_DENETIM_MODELLER, "nvidia/nemotron-3-ultra-550b-a55b", "thinkingmachines/inkling-2-small", "@cf/mistralai/mistral-small-3.1-24b-instruct", "@cf/meta/llama-3.3-70b-instruct-fp8-fast"):
+        if m not in zincir or time.time() - t0 > 9:
             continue
         try:
-            y = _llm_one(zincir[m], [{"role": "system", "content": _IFADE_KURAL}, {"role": "user", "content": soz}], 80, 0.6, 5) or ""
+            y = _llm_one(zincir[m], [{"role": "system", "content": _IFADE_KURAL}, {"role": "user", "content": soz}], 700, 0.6, 5) or ""
             j = json.loads(y[y.index("{"):y.rindex("}") + 1])
         except Exception:
             continue

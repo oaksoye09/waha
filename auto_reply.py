@@ -1648,6 +1648,14 @@ def olcay_hal():
         return None
 
 
+def otomasyon_mu(m):
+    """2027-01-01 kullanici: "Sabah günaydın otomasyonum var onu zannetmesinler". iPhone Kestirmeler'in attigi mesajin kimligi 1A ile baslar
+    (20 gunde 86/86), elle yazilan 3A; otomasyon uyandigini gostermez."""
+    i = m.get("id")
+    i = str((i.get("_serialized") or i.get("id") or "") if isinstance(i, dict) else i or "")
+    return any(x.startswith("1A") and len(x) >= 16 for x in i.split("_"))
+
+
 def hal_bitir(ts):
     """Olcay elle yazdi: bildirdigi hal en az 10 dk once baslamissa gecmistir."""
     h = olcay_hal()
@@ -1785,7 +1793,8 @@ def history_of(msgs):
                 out.tepki.append((son_yazan, text[:120], t_[0]))
             if son_yazan == "olcay" and text:
                 out.olcay.append(text[:160])
-                out.yazilar.append((float(m.get("timestamp") or 0), text[:160]))
+                if not otomasyon_mu(m):
+                    out.yazilar.append((float(m.get("timestamp") or 0), text[:160]))
         out.append(("me" if m.get("fromMe") else "them", text))
     return out
 
@@ -2449,7 +2458,8 @@ def wa_event(ev):
             chats.bot_wrote("wa:" + key)
         else:
             chats.owner_wrote("wa:" + key)
-            hal_bitir(float(p.get("timestamp") or time.time()))
+            if not otomasyon_mu(p):
+                hal_bitir(float(p.get("timestamp") or time.time()))
         return
     reply_to = p.get("from")
     if reply_wait() > 300:

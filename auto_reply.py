@@ -599,7 +599,146 @@ def _hava_wttr(g):
             [(x["date"], "", float(x["mintempC"]), float(x["maxtempC"]), max(int(h.get("chanceofrain") or 0) for h in x["hourly"])) for x in d["weather"]])
 
 
-HAVA_SERVIS = [("Open-Meteo", _hava_openmeteo), ("yr.no", _hava_metno), ("wttr.in", _hava_wttr)]   # biri acilmazsa siradaki (kullanici: "Tüm hava servislerini bağla")
+_WX = (("TS", "gök gürültülü"), ("SN", "karlı"), ("RA", "yağmurlu"), ("DZ", "çisentili"), ("FG", "sisli"), ("BR", "hafif puslu"), ("HZ", "puslu"), ("DU", "tozlu"), ("FU", "dumanlı"))
+_BULUT = {"CAVOK": "açık", "CLR": "açık", "SKC": "açık", "NSC": "açık", "FEW": "az bulutlu", "SCT": "parçalı bulutlu", "BKN": "çok bulutlu", "OVC": "kapalı"}
+
+
+def _havalimani(g):
+    """Kullanici 2026-12-31: "Adana havalimanından alırsın". Yakindaki (~35 km) havalimaninin son olcumu; yoksa bos."""
+    la, lo = g["latitude"], g["longitude"]
+    try:
+        z = json.loads(_http_get(f"https://aviationweather.gov/api/data/metar?format=json&hours=2&bbox={la - .35:.2f},{lo - .4:.2f},{la + .35:.2f},{lo + .4:.2f}") or "[]")
+        z = [m for m in z if m.get("temp") is not None and time.time() - m["obsTime"] < 5400]
+        if not z:
+            return ""
+        m = min(z, key=lambda m: ((m["lat"] - la) ** 2 + (m["lon"] - lo) ** 2, -m["obsTime"]))
+        wx = next((v for k, v in _WX if k in (m.get("wxString") or "")), "") or _BULUT.get(m.get("cover"), "")
+        t = datetime.datetime.fromtimestamp(m["obsTime"], TR)
+        return f"{round(m['temp'])} derece" + (f", {wx}" if wx else "") + (f", rüzgâr {round(m['wspd'] * 1.852)} km/sa" if m.get("wspd") is not None else "") + f" ({m['name'].split(',')[0]} havalimanı ölçümü, {t:%H:%M})"
+    except Exception as e:
+        log(f"havalimani olcumu alinamadi: {str(e)[:80]}")
+        return ""
+
+
+def _hava_anahtar(ad):
+    try:
+        return (json.load(open(os.environ.get("AR_HAVA_ANAHTAR", "/run/keys/hava.json"), encoding="utf-8")).get(ad) or "").strip()
+    except Exception:
+        return ""
+
+
+def _hj(u, **p):
+    return json.loads(_http_get(u + ("?" + urllib.parse.urlencode(p) if p else ""), timeout=7, limit=3000000))
+
+
+def _gunluk(z, tarih, az, cok, durum, yag=None):
+    """Saatlik/uc saatlik listeyi gunluge toplar."""
+    g = {}
+    for x in z:
+        e = g.setdefault(tarih(x), [[], [], "", 0])
+        e[0].append(az(x)); e[1].append(cok(x)); e[2] = e[2] or durum(x); e[3] = max(e[3], yag(x) if yag else 0)
+    return [(k, v[2], min(v[0]), max(v[1]), round(v[3])) for k, v in g.items()]
+
+
+def _hava_openweather(g, k):
+    q = dict(lat=g["latitude"], lon=g["longitude"], appid=k, units="metric", lang="tr")
+    a, d = _hj("https://api.openweathermap.org/data/2.5/weather", **q), _hj("https://api.openweathermap.org/data/2.5/forecast", **q)
+    return (f"{round(a['main']['temp'])} derece, {a['weather'][0]['description']}, rüzgâr {round(a['wind']['speed'] * 3.6)} km/sa",
+            _gunluk(d["list"], lambda x: datetime.datetime.fromtimestamp(x["dt"], TR).date().isoformat(), lambda x: x["main"]["temp_min"], lambda x: x["main"]["temp_max"],
+                    lambda x: x["weather"][0]["description"], lambda x: 100 * x.get("pop", 0)))
+
+
+def _hava_weatherapi(g, k):
+    d = _hj("https://api.weatherapi.com/v1/forecast.json", key=k, q=f"{g['latitude']},{g['longitude']}", days=3, lang="tr")
+    a = d["current"]
+    return (f"{round(a['temp_c'])} derece, {a['condition']['text'].lower()}, rüzgâr {round(a['wind_kph'])} km/sa",
+            [(x["date"], x["day"]["condition"]["text"].lower(), x["day"]["mintemp_c"], x["day"]["maxtemp_c"], int(x["day"]["daily_chance_of_rain"])) for x in d["forecast"]["forecastday"]])
+
+
+def _hava_pirate(g, k):
+    d = _hj(f"https://api.pirateweather.net/forecast/{k}/{g['latitude']},{g['longitude']}", units="ca", lang="tr")
+    a = d["currently"]
+    return (f"{round(a['temperature'])} derece, rüzgâr {round(a['windSpeed'])} km/sa",
+            [(datetime.datetime.fromtimestamp(x["time"], TR).date().isoformat(), "", x["temperatureLow"], x["temperatureHigh"], round(100 * x.get("precipProbability", 0))) for x in d["daily"]["data"][:7]])
+
+
+def _hava_tomorrow(g, k):
+    d = _hj("https://api.tomorrow.io/v4/weather/forecast", location=f"{g['latitude']},{g['longitude']}", apikey=k, units="metric")["timelines"]
+    a = d["hourly"][0]["values"]
+    return (f"{round(a['temperature'])} derece, rüzgâr {round(a['windSpeed'] * 3.6)} km/sa",
+            [(datetime.datetime.fromisoformat(x["time"].replace("Z", "+00:00")).astimezone(TR).date().isoformat(), "", x["values"]["temperatureMin"], x["values"]["temperatureMax"],
+              round(x["values"].get("precipitationProbabilityMax") or 0)) for x in d["daily"]])
+
+
+def _hava_visualcrossing(g, k):
+    d = _hj(f"https://weather.visualcrossing.com/VisualCrossingWebServices/rest/services/timeline/{g['latitude']},{g['longitude']}/next7days", unitGroup="metric", include="days,current", contentType="json", key=k)
+    a = d["currentConditions"]
+    return (f"{round(a['temp'])} derece, rüzgâr {round(a.get('windspeed') or 0)} km/sa", [(x["datetime"], "", x["tempmin"], x["tempmax"], round(x.get("precipprob") or 0)) for x in d["days"]])
+
+
+def _hava_weatherbit(g, k):
+    d = _hj("https://api.weatherbit.io/v2.0/forecast/daily", lat=g["latitude"], lon=g["longitude"], key=k, days=7, lang="tr")["data"]
+    return "", [(x["valid_date"], x["weather"]["description"].lower(), x["min_temp"], x["max_temp"], x.get("pop")) for x in d]
+
+
+def _hava_foreca(g, k):
+    """Anahtar: hazir token ya da "kullanici:sifre"."""
+    if ":" in k:
+        u, w = k.split(":", 1)
+        r = urllib.request.Request("https://pfa.foreca.com/authorize/token?expire_hours=1", json.dumps({"user": u, "password": w}).encode(), {"Content-Type": "application/json"})
+        k = json.load(urllib.request.urlopen(r, timeout=7))["access_token"]
+    d = _hj(f"https://pfa.foreca.com/api/v1/forecast/daily/{g['longitude']},{g['latitude']}", periods=7, tempunit="C", token=k)["forecast"]
+    return "", [(x["date"], "", x["minTemp"], x["maxTemp"], x.get("precipProb")) for x in d]
+
+
+HAVA_SERVIS = [("openmeteo", _hava_openmeteo), ("yrno", _hava_metno), ("wttr", _hava_wttr)]
+HAVA_ANAHTARLI = [("openweather", _hava_openweather), ("foreca", _hava_foreca), ("weatherapi", _hava_weatherapi), ("pirateweather", _hava_pirate), ("tomorrow", _hava_tomorrow),
+                  ("visualcrossing", _hava_visualcrossing), ("weatherbit", _hava_weatherbit)]
+_HAVA_BELLEK = {}
+
+
+def _hava_topla(g):
+    """Butun servisler ayni anda sorulur (en cok 9 sn), gelenlerin ortalamasi alinir; 20 dk bellekte durur (ucretsiz sinirlar dolmasin)."""
+    an = (round(g["latitude"], 2), round(g["longitude"], 2))
+    if an in _HAVA_BELLEK and time.time() - _HAVA_BELLEK[an][0] < 1200:
+        return _HAVA_BELLEK[an][1]
+    son, isler = {}, []
+
+    def sor(ad, f, *k):
+        try:
+            son[ad] = f(g, *k)
+        except Exception as e:   # adreste anahtar olabilir: yalniz hatanin turu yazilir
+            log(f"hava alinamadi ({ad}): {type(e).__name__} {getattr(e, 'code', '')}")
+    for ad, f in HAVA_SERVIS:
+        isler.append(threading.Thread(target=sor, args=(ad, f), daemon=True))
+    for ad, f in HAVA_ANAHTARLI:
+        if _hava_anahtar(ad):
+            isler.append(threading.Thread(target=sor, args=(ad, f, _hava_anahtar(ad)), daemon=True))
+    olc = []
+    isler.append(threading.Thread(target=lambda: olc.append(_havalimani(g)), daemon=True))
+    bas = time.time()
+    for t in isler:
+        t.start()
+    for t in isler:
+        t.join(max(0, 9 - (time.time() - bas)))
+    if tr_now().hour > 3 and len(son) > 1:   # bu ikisi yalniz kalan saatleri verir, bugunun en dusuk/en yuksegini bozar
+        for ad in ("yrno", "openweather"):
+            if ad in son:
+                son[ad] = (son[ad][0], [x for x in son[ad][1] if x[0] != tr_now().date().isoformat()])
+    gelen = [son[ad] for ad, _ in HAVA_SERVIS + HAVA_ANAHTARLI if ad in son]
+    if not gelen:
+        return None
+    gun = {}
+    for _, gs in gelen:
+        for t, durum, az, cok, yag in gs:
+            e = gun.setdefault(t, [[], [], [], ""])
+            e[0].append(az); e[1].append(cok); e[3] = e[3] or durum
+            if yag is not None:
+                e[2].append(yag)
+    ort = lambda l: round(sum(l) / len(l))
+    d = ((olc[0] if olc else "") or next((x[0] for x in gelen if x[0]), ""), [(t, v[3], ort(v[0]), ort(v[1]), ort(v[2]) if v[2] else None) for t, v in sorted(gun.items())[:8]], sorted(son))
+    _HAVA_BELLEK[an] = (time.time(), d)
+    return d
 
 
 def hava_bilgisi(history):
@@ -610,7 +749,12 @@ def hava_bilgisi(history):
     try:
         g = []
         for ulke in ({"countryCode": "TR"}, {}):
-            g += json.loads(_http_get("https://geocoding-api.open-meteo.com/v1/search?" + urllib.parse.urlencode({"name": yer, "count": 10, "language": "tr", **ulke}))).get("results") or []
+            u = "https://geocoding-api.open-meteo.com/v1/search?" + urllib.parse.urlencode({"name": yer, "count": 10, "language": "tr", **ulke})
+            try:
+                b = _http_get(u, timeout=5)
+            except Exception:
+                b = _http_get(u, timeout=5)
+            g += json.loads(b).get("results") or []
         if not g:
             return f" HAVA: '{yer}' için tahmin bulunamadı; uydurma, hangi şehir olduğunu sor."
         g = max(g, key=lambda x: (_kucuk(x.get("name") or "") == yer, x.get("population") or 0, x.get("country_code") == "TR"))   # "Kaş" -> Kasur olmasin
@@ -620,22 +764,20 @@ def hava_bilgisi(history):
             return ""
         g = {"name": "Adana", "latitude": 37.0, "longitude": 35.32}
     bugun = tr_now().date().isoformat()
-    for ad, f in HAVA_SERVIS:
-        try:
-            simdi, gunler = f(g)
-            gun = []
-            for t, durum, az, cok, yag in gunler:
-                d = datetime.date.fromisoformat(t)
-                fark = (d - datetime.date.fromisoformat(bugun)).days
-                if fark >= 0:
-                    gun.append(f"{'bugün' if fark == 0 else 'yarın' if fark == 1 else GUNLER[d.weekday()]} {d:%d.%m}: {durum + ', ' if durum else ''}en düşük {round(az)}, en yüksek {round(cok)} derece"
-                               + (f", yağış ihtimali %{yag}" if yag is not None else ""))
-            log(f"hava bilgisi eklendi ({yer}, {ad})")
-            return (f" HAVA DURUMU (şimdi alındı, {g['name']}): şu an {simdi}. " + "; ".join(gun) + ". Hava sorusunu BU bilgiyle kısa ve doğal cevapla (yalnız sorulan gün); "
-                    "'bilgiye ulaşamıyorum' deme, siteye yönlendirme, başka yerde arama.")
-        except Exception as e:
-            log(f"hava alinamadi ({ad}): {str(e)[:80]}")
-    return ""
+    d = _hava_topla(g)
+    if not d:
+        return ""
+    simdi, gunler, kim = d
+    gun = []
+    for t, durum, az, cok, yag in gunler:
+        t = datetime.date.fromisoformat(t)
+        fark = (t - datetime.date.fromisoformat(bugun)).days
+        if fark >= 0:
+            gun.append(f"{'bugün' if fark == 0 else 'yarın' if fark == 1 else GUNLER[t.weekday()]} {t:%d.%m}: {durum + ', ' if durum else ''}en düşük {az}, en yüksek {cok} derece"
+                       + (f", yağış ihtimali %{yag}" if yag is not None else ""))
+    log(f"hava bilgisi eklendi ({yer}, {len(kim)} servis: {' '.join(kim)})")
+    return (f" HAVA DURUMU (şimdi alındı, {g['name']}): " + (f"şu an {simdi}. " if simdi else "") + "; ".join(gun) + ". Hava sorusunu BU bilgiyle kısa ve doğal cevapla (yalnız sorulan gün); "
+            "'bilgiye ulaşamıyorum' deme, siteye yönlendirme, başka yerde arama.")
 
 
 # Kullanici 2026-12-15: paylasilan linke bakamadim demesin; linkin basligini/aciklamasini oku.

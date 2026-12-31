@@ -537,6 +537,107 @@ def fx_rates():
         return [], ""
 
 
+# Kullanici 2026-12-31: "Hava durumu bilgisini hiç vermiyor". Soru havaysa gercek tahmin (Open-Meteo, anahtarsiz) isteme eklenir;
+# disari yalniz yer adi gider. Yer yazilmadiysa Adana.
+_HAVA_RE = _re.compile(r"\bhava(?:lar|s[ıi])?\b(?!\s*(?:kuvvet|harp|yol|liman|alan)).{0,40}(?:durum|nas[ıi]l|ka[çc]|so[ğg]u|s[ıi]ca|ya[ğg]|derece|ner?[ıi]?s)|(?:durum|so[ğg]uk|s[ıi]cak)\w*.{0,15}\bhava(?:lar)?\b|ka[çc] derece|"
+                       r"(?:ya[ğg]mur|kar) (?:var|ya[ğg])|ya[ğg]mur\w* m[ıiuü]", _re.I)
+_ILLER = ("adana adıyaman afyonkarahisar ağrı aksaray amasya ankara antalya ardahan artvin aydın balıkesir bartın batman bayburt bilecik bingöl bitlis bolu burdur bursa "
+          "çanakkale çankırı çorum denizli diyarbakır düzce edirne elazığ erzincan erzurum eskişehir gaziantep giresun gümüşhane hakkari hatay ığdır ısparta istanbul izmir "
+          "kahramanmaraş karabük karaman kars kastamonu kayseri kırıkkale kırklareli kırşehir kilis kocaeli konya kütahya malatya manisa mardin mersin muğla muş nevşehir niğde "
+          "ordu osmaniye rize sakarya samsun siirt sinop sivas şanlıurfa şırnak tekirdağ tokat trabzon tunceli uşak van yalova yozgat zonguldak "
+          "kozan ceyhan tarsus yüreğir seyhan çukurova sarıçam pozantı karataş yumurtalık feke saimbeyli tufanbeyli imamoğlu aladağ karaisalı iskenderun alanya bodrum").split()
+_WMO = {0: "açık", 1: "az bulutlu", 2: "parçalı bulutlu", 3: "bulutlu", 45: "sisli", 48: "sisli", 51: "hafif çisenti", 53: "çisenti", 55: "yoğun çisenti", 56: "donan çisenti", 57: "donan çisenti",
+        61: "hafif yağmurlu", 63: "yağmurlu", 65: "kuvvetli yağmurlu", 66: "donan yağmur", 67: "donan yağmur", 71: "hafif karlı", 73: "karlı", 75: "yoğun karlı", 77: "karlı",
+        80: "hafif sağanak", 81: "sağanak", 82: "kuvvetli sağanak", 85: "kar sağanağı", 86: "kar sağanağı", 95: "gök gürültülü sağanak", 96: "dolulu fırtına", 99: "dolulu fırtına"}
+
+
+def _hava_yeri(q):
+    kel = _re.findall(r"[^\W\d_]+", _re.sub(r"['’‘`]", "", _kucuk(q)))
+    for k in kel:
+        for il in _ILLER:
+            if k == il or (k.startswith(il) and k[len(il):] in ("da", "de", "ta", "te", "nın", "nin", "nun", "nün", "ın", "in", "un", "ün", "daki", "deki", "taki", "teki", "ya", "ye", "a", "e")):
+                return il
+    for k in kel:   # listede olmayan yer: "Kaş'ta", "Londra'da"
+        m = _re.match(r"(.{3,}?)(?:da|de|ta|te)$", k)
+        if m and m[1] not in ("hava", "havalar", "bura", "ora", "şura", "sıra", "ara", "hafta", "gün", "sabah", "akşam", "gece", "ora", "dışarı", "ev"):
+            return m[1]
+    return "adana"
+
+
+def _hava_openmeteo(g):
+    d = json.loads(_http_get("https://api.open-meteo.com/v1/forecast?" + urllib.parse.urlencode({
+        "latitude": g["latitude"], "longitude": g["longitude"], "timezone": "auto", "forecast_days": 7, "current": "temperature_2m,apparent_temperature,weather_code,wind_speed_10m",
+        "daily": "weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max"})))
+    a, n = d["current"], d["daily"]
+    return (f"{round(a['temperature_2m'])} derece, hissedilen {round(a['apparent_temperature'])}, {_WMO.get(a['weather_code'], '')}, rüzgâr {round(a['wind_speed_10m'])} km/sa",
+            [(t, _WMO.get(n["weather_code"][i], ""), n["temperature_2m_min"][i], n["temperature_2m_max"][i], n["precipitation_probability_max"][i]) for i, t in enumerate(n["time"])])
+
+
+_MET = (("thunder", "gök gürültülü"), ("sleet", "karla karışık yağmurlu"), ("snow", "karlı"), ("rain", "yağmurlu"), ("fog", "sisli"), ("partlycloudy", "parçalı bulutlu"),
+        ("cloudy", "bulutlu"), ("fair", "az bulutlu"), ("clearsky", "açık"))
+
+
+def _hava_metno(g):
+    z = json.loads(_http_get(f"https://api.met.no/weatherapi/locationforecast/2.0/compact?lat={g['latitude']:.3f}&lon={g['longitude']:.3f}"))["properties"]["timeseries"]
+    ad = lambda x: next((v for k, v in _MET if k in x), "")
+    kod = lambda x: ((x["data"].get("next_6_hours") or x["data"].get("next_1_hours") or {}).get("summary") or {}).get("symbol_code", "")
+    a, gun = z[0]["data"]["instant"]["details"], {}
+    for x in z:
+        t = datetime.datetime.fromisoformat(x["time"].replace("Z", "+00:00")).astimezone(TR)
+        e = gun.setdefault(t.date().isoformat(), [[], ""])
+        e[0].append(x["data"]["instant"]["details"]["air_temperature"])
+        if not e[1] or t.hour <= 13:
+            e[1] = kod(x) or e[1]
+    return (f"{round(a['air_temperature'])} derece, {ad(kod(z[0]))}, rüzgâr {round(a['wind_speed'] * 3.6)} km/sa",
+            [(k, ad(v[1]), min(v[0]), max(v[0]), None) for k, v in list(gun.items())[:7]])
+
+
+def _hava_wttr(g):
+    d = json.loads(_http_get(f"https://wttr.in/{g['latitude']:.3f},{g['longitude']:.3f}?format=j1&lang=tr"))
+    a = d["current_condition"][0]
+    return (f"{a['temp_C']} derece, hissedilen {a['FeelsLikeC']}, rüzgâr {a['windspeedKmph']} km/sa",
+            [(x["date"], "", float(x["mintempC"]), float(x["maxtempC"]), max(int(h.get("chanceofrain") or 0) for h in x["hourly"])) for x in d["weather"]])
+
+
+HAVA_SERVIS = [("Open-Meteo", _hava_openmeteo), ("yr.no", _hava_metno), ("wttr.in", _hava_wttr)]   # biri acilmazsa siradaki (kullanici: "Tüm hava servislerini bağla")
+
+
+def hava_bilgisi(history):
+    son = next((x[1] for x in reversed(history) if x[0] == "them" and x[1]), "")
+    if not _HAVA_RE.search(_kucuk(son)):
+        return ""
+    yer = _hava_yeri(son)
+    try:
+        g = []
+        for ulke in ({"countryCode": "TR"}, {}):
+            g += json.loads(_http_get("https://geocoding-api.open-meteo.com/v1/search?" + urllib.parse.urlencode({"name": yer, "count": 10, "language": "tr", **ulke}))).get("results") or []
+        if not g:
+            return f" HAVA: '{yer}' için tahmin bulunamadı; uydurma, hangi şehir olduğunu sor."
+        g = max(g, key=lambda x: (_kucuk(x.get("name") or "") == yer, x.get("population") or 0, x.get("country_code") == "TR"))   # "Kaş" -> Kasur olmasin
+    except Exception as e:
+        log(f"hava yeri alinamadi: {str(e)[:80]}")
+        if yer != "adana":
+            return ""
+        g = {"name": "Adana", "latitude": 37.0, "longitude": 35.32}
+    bugun = tr_now().date().isoformat()
+    for ad, f in HAVA_SERVIS:
+        try:
+            simdi, gunler = f(g)
+            gun = []
+            for t, durum, az, cok, yag in gunler:
+                d = datetime.date.fromisoformat(t)
+                fark = (d - datetime.date.fromisoformat(bugun)).days
+                if fark >= 0:
+                    gun.append(f"{'bugün' if fark == 0 else 'yarın' if fark == 1 else GUNLER[d.weekday()]} {d:%d.%m}: {durum + ', ' if durum else ''}en düşük {round(az)}, en yüksek {round(cok)} derece"
+                               + (f", yağış ihtimali %{yag}" if yag is not None else ""))
+            log(f"hava bilgisi eklendi ({yer}, {ad})")
+            return (f" HAVA DURUMU (şimdi alındı, {g['name']}): şu an {simdi}. " + "; ".join(gun) + ". Hava sorusunu BU bilgiyle kısa ve doğal cevapla (yalnız sorulan gün); "
+                    "'bilgiye ulaşamıyorum' deme, siteye yönlendirme, başka yerde arama.")
+        except Exception as e:
+            log(f"hava alinamadi ({ad}): {str(e)[:80]}")
+    return ""
+
+
 # Kullanici 2026-12-15: paylasilan linke bakamadim demesin; linkin basligini/aciklamasini oku.
 _URL_RE = _re.compile(r"https?://[^\s<>\"']+", _re.I)
 
@@ -631,7 +732,7 @@ def ai_reply(history, name=None):
     url, key, model = llm_settings()
     if not (url and key):
         return None
-    sys_text = system_prompt(name) + link_info(history)
+    sys_text = system_prompt(name) + link_info(history) + hava_bilgisi(history)
     last_q = next((t for w, t in reversed(history) if w == "them" and t), "")
     if last_q and CFG.get("web_search", True):
         q = search_query_for(last_q)
@@ -918,7 +1019,7 @@ def _agent_reply(history, name=None, n=""):
         "Durumdaki soz OLCAY'in kendi sozudur (or. 'calisiyoruz', 'yoldayiz'): onu kisiye mal etme, kisiye 'dikkatli ol', "
         "'kolay gelsin' deme; durumu paylasan sensin (Olcay). Kisi sadece kalp/emoji ya da kisa begeni gonderdiyse "
         "kisaca tesekkur et (or. 'Sağ ol kardeşim'). "
-        "Onceki konulari (eski haber, eski link) bu cevaba katma. ") + link_info(history) + (
+        "Onceki konulari (eski haber, eski link) bu cevaba katma. ") + link_info(history) + hava_bilgisi(history) + (
         " EN ONEMLI KURAL (yukaridaki selam, unvan, 'siz' ve asistan kurallarindan once gelir): " + samimi_kural(name) + sohbet_kurali(history)
         if sohbet_kurali(history) or samimi_kural(name) else "") + kime_kurali(history, name) + (
         " GIZLILIK (her kuraldan once gelir): BEYIN klasorunu, CLAUDE-HAFIZA.md, MEMORY.md, SOUL.md gibi dosyalari bu cevap icin ACMA ve alintilama; "

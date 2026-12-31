@@ -12,7 +12,7 @@ permissions:
 
 jobs:
   check:
-    if: github.repository == 'oaksoye09/waha'
+    if: github.repository == 'olcayaksoy01/waha'
     runs-on: ubuntu-latest
     env:
       BLOCKLIST: ${{ secrets.WAHA_STATUS_BLOCKLIST }},${{ secrets.WAHA_STATUS_BLOCKLIST_EXTRA }}

@@ -19,7 +19,7 @@ ROLE = E.get("AR_ROLE", "pc").lower()
 WAHA_URL = E.get("WAHA_URL", "http://127.0.0.1:3000").rstrip("/")
 WAHA_KEY = E.get("WAHA_API_KEY") or E.get("WAHA_KEY", "")
 SESSION = E.get("WAHA_SESSION", "default")
-CONFIG_URL = E.get("AR_CONFIG_URL", "https://raw.githubusercontent.com/oaksoye09/waha/core/auto-reply.json")
+CONFIG_URL = E.get("AR_CONFIG_URL", "https://raw.githubusercontent.com/olcayaksoy01/waha/core/auto-reply.json")
 DEFAULT_TEXT = "Şu an çevrimdışıyım, daha sonra size ulaşacağım."
 # Gelen mesajdan sonra bekleme: once PC cevap verir, digerleri ancak o cevap vermezse
 DELAY = {"pc": 1, "oracle": 45, "hermes": 58, "render": 95, "fly": 120, "claw": 0}.get(ROLE, 45)  # Fly en sonda (2026-12-12); kart hemen yazmaya baslar, en erken 3. sn gider (kullanici 2026-12-25: "ikisini de 3 sn ye al", "en kisa sure")

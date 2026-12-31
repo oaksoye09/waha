@@ -24,7 +24,7 @@ permissions:
 jobs:
   render:
     # Render only follows new WAHA images, so it is not redeployed for bot changes
-    if: github.repository == 'oaksoye09/waha' && github.event_name != 'push'
+    if: github.repository == 'olcayaksoy01/waha' && github.event_name != 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     env:
@@ -41,8 +41,8 @@ jobs:
 
   fly:
     # Kullanici 2026-12-30: "fly kalsin" (Fly fatura bilgisi istiyor). Geri acmak icin:
-    # gh variable set FLY_UPDATE --body true -R oaksoye09/waha
-    if: github.repository == 'oaksoye09/waha' && vars.FLY_UPDATE == 'true'
+    # gh variable set FLY_UPDATE --body true -R olcayaksoy01/waha
+    if: github.repository == 'olcayaksoy01/waha' && vars.FLY_UPDATE == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     concurrency:
@@ -151,7 +151,7 @@ jobs:
 
       # Kullanici 2026-12-12: Fly dondurulsun ama guncel kalsin. Repo degiskeni FLY_FROZEN=true iken yeni
       # imaj yine derlenip registry'e yuklenir (acilinca hazir), makine guncellenmez ve durdurulur.
-      # Acmak icin: gh variable set FLY_FROZEN --body false -R oaksoye09/waha, sonra bu isi calistir.
+      # Acmak icin: gh variable set FLY_FROZEN --body false -R olcayaksoy01/waha, sonra bu isi calistir.
       - name: Keep Fly frozen (image built above, machine stopped)
         if: vars.FLY_FROZEN == 'true'
         shell: bash

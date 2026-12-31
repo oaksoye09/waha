@@ -1,6 +1,6 @@
 #!/bin/bash
 # Lets the GitHub news bot read X (Twitter) pages through the Oracle server, because X refuses GitHub's servers.
-# Install: sudo bash -c "$(curl -fsSL https://raw.githubusercontent.com/oaksoye09/waha/core/deploy/oracle-x-proxy.sh)"
+# Install: sudo bash -c "$(curl -fsSL https://raw.githubusercontent.com/olcayaksoy01/waha/core/deploy/oracle-x-proxy.sh)"
 # Only requests carrying the WAHA API key are forwarded.
 set -euo pipefail
 cd /opt/waha

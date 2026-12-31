@@ -29,7 +29,7 @@ import requests
 
 WAHA_URL = os.getenv("WAHA_URL", "https://waha-quyx.onrender.com").rstrip("/")
 WAHA_SESSION = os.getenv("WAHA_SESSION", "default")
-FEEDS_URL = os.getenv("FEEDS_URL", "https://raw.githubusercontent.com/oaksoye09/waha/core/feeds.txt")
+FEEDS_URL = os.getenv("FEEDS_URL", "https://raw.githubusercontent.com/olcayaksoy01/waha/core/feeds.txt")
 RSSHUB_URL = os.getenv("RSSHUB_URL", "https://rsshub.app").rstrip("/")
 USER_AGENT = "WahaNewsStatusBot/1.0"
 MAX_STATUS_VIDEO_SECONDS = 90

@@ -1,6 +1,6 @@
 #!/bin/bash
 # When a Status is deleted on the phone, delete it for everyone through WAHA too.
-# Install: sudo bash -c "$(curl -fsSL https://raw.githubusercontent.com/oaksoye09/waha/core/deploy/oracle-status-revoke.sh)"
+# Install: sudo bash -c "$(curl -fsSL https://raw.githubusercontent.com/olcayaksoy01/waha/core/deploy/oracle-status-revoke.sh)"
 # Fly, Render and the laptop send their webhooks to https://hook.<oracle host>/hook as well.
 set -euo pipefail
 cd /opt/waha
@@ -10,7 +10,7 @@ host=$(head -1 Caddyfile | awk '{print $1}')
 hook_host="hook.${host}"
 
 mkdir -p revoker revoker-data
-curl -fsSL https://raw.githubusercontent.com/oaksoye09/waha/core/deploy/status_revoke_sync.py -o revoker/status_revoke_sync.py
+curl -fsSL https://raw.githubusercontent.com/olcayaksoy01/waha/core/deploy/status_revoke_sync.py -o revoker/status_revoke_sync.py
 
 cat > docker-compose.override.yml <<'YML'
 services:

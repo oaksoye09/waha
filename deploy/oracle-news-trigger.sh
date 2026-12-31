@@ -1,7 +1,7 @@
 #!/bin/bash
 # Runs the news status bot workflow every 15 minutes from the Oracle server,
 # because GitHub often skips scheduled runs in forks.
-# Install: sudo bash -c "$(curl -fsSL https://raw.githubusercontent.com/oaksoye09/waha/core/deploy/oracle-news-trigger.sh)"
+# Install: sudo bash -c "$(curl -fsSL https://raw.githubusercontent.com/olcayaksoy01/waha/core/deploy/oracle-news-trigger.sh)"
 # Needs a fine-grained GitHub token for this repository with "Actions: Read and write".
 set -euo pipefail
 
@@ -22,7 +22,7 @@ exec curl -fsS -m 30 -o /dev/null -X POST \
   -H @/etc/news-bot-header \
   -H "Accept: application/vnd.github+json" \
   -d '{"ref":"core"}' \
-  https://api.github.com/repos/oaksoye09/waha/actions/workflows/news-status-bot.yml/dispatches
+  https://api.github.com/repos/olcayaksoy01/waha/actions/workflows/news-status-bot.yml/dispatches
 SCRIPT
 chmod 755 /usr/local/bin/news-bot-trigger
 

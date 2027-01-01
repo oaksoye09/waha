@@ -3337,6 +3337,9 @@ def own_day_image(key: str) -> tuple[bytes, str] | None:
         return None
 
 
+SPECIAL_DAY_GAP_SECONDS = 180
+
+
 def post_special_day(session: str, h: dict[str, str], now: dt.datetime | None = None) -> bool:
     """Post today's greeting once (across all bots: the coordinator claim keeps it to one)."""
     if not SPECIAL_DAYS_ENABLED:
@@ -3350,7 +3353,7 @@ def post_special_day(session: str, h: dict[str, str], now: dt.datetime | None = 
             done = json.load(file)
     except (OSError, ValueError):
         done = {}
-    posted_any = False
+    posted_any = sent = False
     keys = special_days_on(now.date())
     if "yilbasi" in keys:  # user 2026-12-31: the first thing shared at midnight
         keys.insert(0, keys.pop(keys.index("yilbasi")))
@@ -3366,6 +3369,8 @@ def post_special_day(session: str, h: dict[str, str], now: dt.datetime | None = 
         mark = f"{now.date().isoformat()}:{key}"
         if mark in done:
             continue
+        if sent:  # user 2027-01-01: three greetings in 13 seconds, the middle one got 17 views instead of 60; space them out
+            time.sleep(SPECIAL_DAY_GAP_SECONDS)
         title, subtitle, _, caption = SPECIAL_DAY_TEXT[key]
         reply = _coordinator("/bot/claim", {"bot": BOT_ROLE, "url": f"ozel-gun:{mark}", "title": f"ozel gun {mark}"})
         if reply is not None and reply[0] == 409 and reply[1].get("by") != BOT_ROLE:
@@ -3395,6 +3400,7 @@ def post_special_day(session: str, h: dict[str, str], now: dt.datetime | None = 
             result = requests.post(f"{WAHA_URL}/api/{session}/status/{endpoint}", headers=h, json=body, timeout=90)
             result.raise_for_status()
             log(f"posted special-day greeting: {mark}")
+            sent = True
             done[mark] = time.time()
         try:
             os.makedirs(os.path.dirname(path) or ".", exist_ok=True)

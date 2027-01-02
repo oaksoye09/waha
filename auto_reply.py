@@ -31,7 +31,7 @@ PRIVATE = ("@c.us", "@s.whatsapp.net", "@lid")
 HERMES_HEADER = "☤"
 # Claw kopyasi (kullanici 2026-12-13: "Hermes 5 dk, Claw 8 saat"): hic cevap gitmemisse 8 saat sonra en son sira
 CLAW_PREFIX = "🦞 "
-ESKI_ONEKLER = ("🤖", "🪽", "🔴")  # 2026-12-17 Hermes oneki 🔴; eski 🤖/🪽 cevaplar da bot cevabi sayilsin
+ESKI_ONEKLER = ("✻", "🤖", "🪽", "🔴")  # 2026-12-17 Hermes oneki 🔴; eski 🤖/🪽 cevaplar da bot cevabi sayilsin
 # Kullanici 2026-12-17: "simgeler devamli degissin ikisinin de". auto-reply.json random_icons true ise her cevapta
 # kendi grubundan rastgele simge; gruplar ayri tutulur ki kimin cevap verdigi (sohbet sahipligi) anlasilsin.
 # Kullanici: "illa kirmizi degil, ne varsa otomatik degissin, hepsi farkli olsun". Hermes = hayvan disi her sey,
@@ -401,7 +401,7 @@ def _note_speed(url, model, secs):
 def clean_text(t):
     """Bazi modeller (Gemma) dusunme metnini cevaba yaziyor; onu at."""
     import re
-    t = re.sub(r"^(?:\s*(?:🤖\s*[\u00b7\u2022]?|🦞|☤))+\s*", "", t or "")   # 2026-12-23: ajan isareti kendi de yazarsa iki kez cikmasin
+    t = re.sub(r"^(?:\s*(?:🤖\s*[\u00b7\u2022]?|🦞|☤|✻))+\s*", "", t or "")   # 2026-12-23: ajan isareti kendi de yazarsa iki kez cikmasin
     t = re.sub(r"<thought>.*?</thought>", "", t or "", flags=re.S)
     t = re.sub(r"<think>.*?</think>", "", t, flags=re.S)
     return t.strip()
@@ -922,9 +922,9 @@ IGNORE_CLAIM = E.get("AR_IGNORE_CLAIM") == "1"  # OpenClaw yedegi: kaydi baskasi
 # Ikinci ajan (kullanici 2026-12-15: "TSArena Hermes mesaj atmaz ise Claw atsin"): AR_AGENT2_URL verilirse
 # 1. ajan cevap veremeyince 2. ajan (OpenClaw) cevap yazar.
 AGENT2_URL = E.get("AR_AGENT2_URL", "").strip()
-# 2027-01-02 kullanici: "Sen de yaz arkadaslarima": ucuncu ajan Claude (yalniz kartta, claude-cevap.service); isareti "🤖 "
+# 2027-01-02 kullanici: "Sen de yaz arkadaslarima": ucuncu ajan Claude (yalniz kartta, claude-cevap.service); isareti "✻ " (kullanici: "🤖 olmasin, orijinal simgeni kullan")
 AGENT3_URL = E.get("AR_AGENT3_URL", "").strip()
-CLAUDE_ONEK = "🤖 "
+CLAUDE_ONEK = "✻ "
 
 
 def agent_key(n=""):
@@ -1938,7 +1938,7 @@ def sohbet_sahibi(msgs):
             continue
         if _claw_mesaj(b):
             return "claw"
-        if AGENT3_URL and b.startswith(CLAUDE_ONEK):
+        if b.startswith(CLAUDE_ONEK.strip()):
             return "claude"
         if is_bot_text(b):
             return "hermes"

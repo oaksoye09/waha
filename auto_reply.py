@@ -234,7 +234,7 @@ BENCHED = {}  # (adres, model) -> bu zamana kadar denenmez (kotasi dolmus)
 SPEED = {}    # (adres, model) -> olculen ortalama cevap suresi (sn); siralama buna gore
 
 # Olculen ilk degerler (2026-12-10 karsilastirmasi); calistikca gercek olcumle guncellenir
-GEMINI_MODELS = [("gemini-4-hydrogen", 4.5), ("gemini-3.8-flash", 6.0), ("gemini-3.6-flash", 12.0),
+GEMINI_MODELS = [("gemini-4-helium", 3.2), ("gemini-4-hydrogen", 4.5), ("gemini-3.8-flash", 6.0), ("gemini-3.6-flash", 12.0),
                  ("gemini-3.1-pro-preview", 9.0), ("gemini-pro-latest", 10.0), ("gemini-4-carbon", 8.0),
                  ("gemini-4-neon", 8.0), ("gemini-3.7-flash", 15.0),
                  ("gemini-3.5-flash-lite", 0.6), ("gemini-flash-lite-latest", 0.7), ("gemini-3.5-flash", 1.7),
@@ -284,6 +284,8 @@ def is_paid(model, url=""):
     normalde ucretli. Groq'un modelleri ucretsiz."""
     if "integrate.api.nvidia.com" in url:
         return False  # NVIDIA build: ucretsiz deneme kredisi, kart yok (2026-12-10)
+    if model == "gemini-4-helium":
+        return False  # 2027-01-02 kullanici: "bunu da ekleyelim"; ucretsiz anahtarla calisiyor, hakki dolunca siradakine gecilir
     if model.startswith("openrouter/"):
         return ":free" not in model
     if model.startswith("groq/") or model.startswith("@cf/"):

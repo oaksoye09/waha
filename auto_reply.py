@@ -922,6 +922,9 @@ IGNORE_CLAIM = E.get("AR_IGNORE_CLAIM") == "1"  # OpenClaw yedegi: kaydi baskasi
 # Ikinci ajan (kullanici 2026-12-15: "TSArena Hermes mesaj atmaz ise Claw atsin"): AR_AGENT2_URL verilirse
 # 1. ajan cevap veremeyince 2. ajan (OpenClaw) cevap yazar.
 AGENT2_URL = E.get("AR_AGENT2_URL", "").strip()
+# 2027-01-02 kullanici: "Sen de yaz arkadaslarima": ucuncu ajan Claude (yalniz kartta, claude-cevap.service); isareti "🤖 "
+AGENT3_URL = E.get("AR_AGENT3_URL", "").strip()
+CLAUDE_ONEK = "🤖 "
 
 
 def agent_key(n=""):
@@ -1232,17 +1235,19 @@ def agent_chain(history, name=None):
     """2026-12-21 kullanici: "Claw mesaj atmaz oldu" -> ilk sirayi her cevapta rastgele sec (Hermes ya da Claw);
     o cevap veremezse digeri yazar. Ilk dolu cevap onekiyle doner."""
     sira = [("", None), ("2", E.get("AR_AGENT2_PREFIX", CLAW_PREFIX))]
+    if AGENT3_URL:
+        sira.append(("3", CLAUDE_ONEK))
     random.shuffle(sira)
     sahip = getattr(history, "sahip", None)   # 2026-12-27: sohbeti kim goturuyorsa once ona sorulur
     if sahip:
-        sira.sort(key=lambda x: (x[0] == "2") != (sahip == "claw"))
+        sira.sort(key=lambda x: {"": "hermes", "2": "claw", "3": "claude"}[x[0]] != sahip)
     for n, onek in sira:
         t = agent_reply(history, name, n)
         if t and (bozuk_metin(t) or yabanci_harf(t, history)):
             log(f"ajan bozuk metin yazdi, atildi: {t[:80]!r}")
             continue
         if t:
-            return (bot_prefix() if n == "" else _rastgele(onek)) + t
+            return (bot_prefix() if n == "" else onek if n == "3" else _rastgele(onek)) + t
     return None
 
 
@@ -1933,6 +1938,8 @@ def sohbet_sahibi(msgs):
             continue
         if _claw_mesaj(b):
             return "claw"
+        if AGENT3_URL and b.startswith(CLAUDE_ONEK):
+            return "claude"
         if is_bot_text(b):
             return "hermes"
         return None  # en son sen yazmissin
@@ -2388,11 +2395,12 @@ def ifade_sec(history, eski=(), kac=99):
     zincir, t0 = {it[2]: it for it in reversed(model_chain())}, time.time()
     # Gemini siniri dolunca ifade hic secilmiyordu (2026-12-30): siniri ayri iki yedek
     # 2026-12-31: Gemini + Cloudflare birlikte dolunca da secilsin diye NVIDIA'dan iki model (~2 sn)
-    for m in (*TR_DENETIM_MODELLER, "nvidia/nemotron-3-ultra-550b-a55b", "thinkingmachines/inkling-2-small", "@cf/mistralai/mistral-small-3.1-24b-instruct", "@cf/meta/llama-3.3-70b-instruct-fp8-fast"):
+    # 2027-01-02: 1,5 sn'de dogru secen inkling basa; Gemini hakki dolunca ifadelerin yarisi bos kaliyordu
+    for m in ("thinkingmachines/inkling-2-small", *TR_DENETIM_MODELLER, "nvidia/nemotron-3-ultra-550b-a55b", "@cf/mistralai/mistral-small-3.1-24b-instruct", "@cf/meta/llama-3.3-70b-instruct-fp8-fast"):
         if m not in zincir or time.time() - t0 > 9:
             continue
         try:
-            y = _llm_one(zincir[m], [{"role": "system", "content": _IFADE_KURAL}, {"role": "user", "content": soz}], 700, 0.6, 5) or ""
+            y = _llm_one(zincir[m], [{"role": "system", "content": _IFADE_KURAL}, {"role": "user", "content": soz}], 700, 0.6, 8 if "nemotron" in m else 5) or ""
             j = json.loads(y[y.index("{"):y.rindex("}") + 1])
         except Exception:
             continue
